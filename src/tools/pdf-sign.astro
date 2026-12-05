@@ -1,0 +1,197 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="sg-drop" tabindex="0" role="button"><strong>{L('Soltá el PDF a firmar', 'Drop the PDF to sign')}</strong><span class="hint">{L('Tu firma no sale de tu navegador.', 'Your signature never leaves your browser.')}</span></div>
+  <input type="file" id="sg-file" accept="application/pdf,.pdf" hidden />
+  <div class="split2" id="sg-work" hidden>
+    <div class="stack">
+      <div class="row" style="justify-content:center"><button class="btn sm" type="button" id="sg-prev">‹</button><span class="hint mono" id="sg-pg"></span><button class="btn sm" type="button" id="sg-next">›</button></div>
+      <div class="stage" id="sg-stage"><canvas id="sg-page"></canvas><div id="sg-layer"></div></div>
+      <p class="hint">{L('Hacé clic en la página para poner la firma. Arrastrala para moverla y usá la esquina para cambiar el tamaño.', 'Click the page to place the signature. Drag to move it and use the corner to resize.')}</p>
+    </div>
+    <aside class="stack">
+      <div class="panel stack">
+        <div class="seg" id="sg-mode"><button type="button" data-value="draw" aria-pressed="true">{L('Dibujar', 'Draw')}</button><button type="button" data-value="type" aria-pressed="false">{L('Escribir', 'Type')}</button><button type="button" data-value="img" aria-pressed="false">{L('Imagen', 'Image')}</button></div>
+        <div id="sg-draw" class="stack">
+          <canvas id="sg-pad" width="720" height="260" aria-label={L('Área para firmar', 'Signature pad')}></canvas>
+          <div class="row"><input type="color" id="sg-ink" value="#1a2b6d" aria-label={L('Color de tinta', 'Ink colour')} /><label style="flex:1"><span class="label-row">{L('Grosor', 'Width')}</span><input type="range" id="sg-w" min="1" max="8" step=".5" value="3" /></label><button class="btn sm" type="button" id="sg-undo">{L('Deshacer', 'Undo')}</button><button class="btn sm ghost" type="button" id="sg-clr">{L('Borrar', 'Clear')}</button></div>
+        </div>
+        <div id="sg-type" class="stack" hidden>
+          <input id="sg-text" placeholder={L('Tu nombre', 'Your name')} />
+          <div class="fonts" id="sg-fonts"></div>
+        </div>
+        <div id="sg-img" class="stack" hidden>
+          <button class="btn" type="button" id="sg-imgbtn">{L('Elegir imagen de la firma', 'Choose signature image')}</button>
+          <input type="file" id="sg-imgf" accept="image/*" hidden />
+          <label class="chk"><input type="checkbox" id="sg-knock" checked /> {L('Quitar fondo blanco', 'Remove white background')}</label>
+        </div>
+        <label class="chk"><input type="checkbox" id="sg-date" /> {L('Agregar la fecha debajo', 'Add the date below')}</label>
+        <label class="chk"><input type="checkbox" id="sg-save" checked /> {L('Recordar mi firma en este dispositivo', 'Remember my signature on this device')}</label>
+      </div>
+      <div class="panel stack">
+        <span class="label-row"><span class="label">{L('Firmas puestas', 'Placed signatures')}</span><button class="btn sm" type="button" id="sg-all">{L('Repetir en todas las páginas', 'Repeat on every page')}</button></span>
+        <div class="hint" id="sg-count"></div>
+      </div>
+      <button class="btn primary" type="button" id="sg-go">{L('Descargar PDF firmado', 'Download signed PDF')}</button>
+      <p class="hint">{L('Es una firma visual (imagen), no una firma digital con certificado.', 'This is a visual (image) signature, not a certificate-based digital signature.')}</p>
+    </aside>
+  </div>
+</div>
+<style>
+  .stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; line-height: 0; cursor: crosshair; }
+  #sg-page { max-width: 100%; box-shadow: 0 2px 10px rgb(0 0 0 / .3); }
+  #sg-layer { position: absolute; inset: 0; }
+  #sg-layer :global(.sig) { position: absolute; border: 1.5px dashed var(--accent); cursor: move; touch-action: none; }
+  #sg-layer :global(.sig img) { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #sg-layer :global(.sig .rs) { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: nwse-resize; }
+  #sg-layer :global(.sig .x) { position: absolute; right: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 12px; line-height: 20px; cursor: pointer; padding: 0; }
+  #sg-pad { width: 100%; height: auto; aspect-ratio: 720 / 260; background: #fff; border-radius: 10px; border: 1px solid var(--line-2); touch-action: none; cursor: crosshair; }
+  .chk { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+  .fonts { display: grid; gap: 6px; }
+  .fonts :global(button) { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: #1a2b6d; font-size: 30px; text-align: left; cursor: pointer; line-height: 1.2; overflow: hidden; white-space: nowrap; }
+  .fonts :global(button[aria-pressed='true']) { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent); }
+</style>
+<script>
+  import { $, $$, tr, download, toast, seg } from '../lib/ui';
+  import { openPdf, renderPage, readFile, isPdf, stem, pdfBlob, loadLib, type PdfDoc } from '../lib/pdf';
+  type Place = { id: number; page: number; x: number; y: number; w: number; h: number }; // fractions of the visual page
+  let doc: PdfDoc | null = null, bytes: Uint8Array | null = null, name = 'documento', page = 0, uid = 0, sigUrl = '', sigRatio = 3;
+  let places: Place[] = [];
+  const FONTS = ['"Segoe Script", "Brush Script MT", cursive', '"Lucida Handwriting", "Apple Chancery", cursive', '"Ink Free", "Bradley Hand", "Comic Sans MS", cursive', 'Georgia, "Times New Roman", serif'];
+  let fontIx = 0;
+  const mode = seg($('#sg-mode'), (m) => { $('#sg-draw').hidden = m !== 'draw'; $('#sg-type').hidden = m !== 'type'; $('#sg-img').hidden = m !== 'img'; makeSig(); });
+
+  // ---- drawing pad (smoothed quadratic strokes, stored so undo works) ----
+  const pad = $<HTMLCanvasElement>('#sg-pad'), px = pad.getContext('2d')!;
+  let strokes: { c: string; w: number; pts: [number, number, number][] }[] = [], cur: typeof strokes[0] | null = null, base: HTMLImageElement | null = null;
+  function drawPad() {
+    px.clearRect(0, 0, pad.width, pad.height); px.lineCap = px.lineJoin = 'round';
+    if (base) { const k = Math.min(pad.width / base.width, pad.height / base.height) * .9; px.drawImage(base, (pad.width - base.width * k) / 2, (pad.height - base.height * k) / 2, base.width * k, base.height * k); }
+    for (const s of strokes) {
+      px.strokeStyle = s.c; const p = s.pts; if (!p.length) continue;
+      for (let i = 1; i < p.length; i++) {
+        const [x0, y0] = p[i - 1], [x1, y1, pr] = p[i]; px.lineWidth = s.w * (0.6 + pr * 0.8);
+        px.beginPath(); const mx = (x0 + x1) / 2, my = (y0 + y1) / 2; px.moveTo(i > 1 ? (p[i - 2][0] + x0) / 2 : x0, i > 1 ? (p[i - 2][1] + y0) / 2 : y0); px.quadraticCurveTo(x0, y0, mx, my); px.stroke();
+      }
+      if (p.length === 1) { px.fillStyle = s.c; px.beginPath(); px.arc(p[0][0], p[0][1], s.w / 2, 0, 7); px.fill(); }
+    }
+  }
+  const pt = (e: PointerEvent): [number, number, number] => { const r = pad.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * pad.width, ((e.clientY - r.top) / r.height) * pad.height, e.pressure && e.pointerType === 'pen' ? e.pressure : .5]; };
+  pad.addEventListener('pointerdown', (e) => { pad.setPointerCapture(e.pointerId); cur = { c: $<HTMLInputElement>('#sg-ink').value, w: +$<HTMLInputElement>('#sg-w').value * 1.6, pts: [pt(e)] }; strokes.push(cur); drawPad(); });
+  pad.addEventListener('pointermove', (e) => { if (!cur) return; cur.pts.push(pt(e)); drawPad(); });
+  const end = () => { if (cur) { cur = null; makeSig(); } };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  $('#sg-undo').addEventListener('click', () => { strokes.pop(); drawPad(); makeSig(); });
+  $('#sg-clr').addEventListener('click', () => { strokes = []; base = null; drawPad(); makeSig(); });
+
+  // ---- typed ----
+  function fontsUi() { const t = $<HTMLInputElement>('#sg-text').value || tr('Tu firma', 'Your signature'); $('#sg-fonts').innerHTML = FONTS.map((f, i) => `<button type="button" data-f="${i}" aria-pressed="${i === fontIx}" style='font-family:${f}'>${t.replace(/</g, '&lt;')}</button>`).join(''); }
+  $('#sg-text').addEventListener('input', () => { fontsUi(); makeSig(); });
+  $('#sg-fonts').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-f]'); if (b) { fontIx = +b.dataset.f!; fontsUi(); makeSig(); } });
+
+  // ---- image ----
+  let upImg: HTMLCanvasElement | null = null;
+  $('#sg-imgbtn').addEventListener('click', () => $<HTMLInputElement>('#sg-imgf').click());
+  $('#sg-imgf').addEventListener('change', async () => { const f = $<HTMLInputElement>('#sg-imgf').files?.[0]; if (!f) return; const b = await createImageBitmap(f); upImg = document.createElement('canvas'); upImg.width = b.width; upImg.height = b.height; upImg.getContext('2d')!.drawImage(b, 0, 0); makeSig(); });
+  $('#sg-knock').addEventListener('change', makeSig);
+
+  /** Trim transparent edges so the box hugs the ink. */
+  function trim(c: HTMLCanvasElement) {
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return null; const p = 6, o = document.createElement('canvas'); o.width = x1 - x0 + 1 + 2 * p; o.height = y1 - y0 + 1 + 2 * p; o.getContext('2d')!.drawImage(c, x0 - p, y0 - p, o.width, o.height, 0, 0, o.width, o.height); return o;
+  }
+  function makeSig() {
+    const m = mode.get(); let c: HTMLCanvasElement | null = null;
+    if (m === 'draw') { c = document.createElement('canvas'); c.width = pad.width; c.height = pad.height; c.getContext('2d')!.drawImage(pad, 0, 0); }
+    else if (m === 'type') { const t = $<HTMLInputElement>('#sg-text').value.trim(); if (t) { c = document.createElement('canvas'); c.width = 1400; c.height = 300; const x = c.getContext('2d')!; x.font = `120px ${FONTS[fontIx]}`; x.fillStyle = $<HTMLInputElement>('#sg-ink').value; x.textBaseline = 'middle'; x.fillText(t, 20, 150); } }
+    else if (upImg) { c = document.createElement('canvas'); c.width = upImg.width; c.height = upImg.height; const x = c.getContext('2d')!; x.drawImage(upImg, 0, 0); if ($<HTMLInputElement>('#sg-knock').checked) { const id = x.getImageData(0, 0, c.width, c.height), d = id.data; for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; d[i + 3] = l > 225 ? 0 : l > 180 ? Math.round(d[i + 3] * (225 - l) / 45) : d[i + 3]; } x.putImageData(id, 0, 0); } }
+    if (c && $<HTMLInputElement>('#sg-date').checked) {
+      const t = trim(c); if (t) { const o = document.createElement('canvas'), fs = Math.max(18, t.height * .22); o.width = Math.max(t.width, fs * 7); o.height = t.height + fs * 1.6; const x = o.getContext('2d')!; x.drawImage(t, 0, 0); x.font = `${fs}px system-ui, sans-serif`; x.fillStyle = '#333'; x.fillText(new Date().toLocaleDateString(document.documentElement.lang), 6, t.height + fs * 1.15); c = o; }
+    }
+    const t = c ? trim(c) : null;
+    sigUrl = t ? t.toDataURL('image/png') : ''; sigRatio = t ? t.width / t.height : 3;
+    if (sigUrl && $<HTMLInputElement>('#sg-save').checked) localStorage.setItem('ftd:sig', sigUrl);
+    $$<HTMLImageElement>('#sg-layer img').forEach((i) => (i.src = sigUrl));
+  }
+
+  // ---- PDF page + placements ----
+  async function show() {
+    if (!doc) return; const c = await renderPage(await doc.getPage(page + 1), { width: 1000 }), cv = $<HTMLCanvasElement>('#sg-page');
+    cv.width = c.width; cv.height = c.height; cv.getContext('2d')!.drawImage(c, 0, 0); $('#sg-pg').textContent = `${page + 1} / ${doc.numPages}`; layer();
+  }
+  function layer() {
+    $('#sg-layer').innerHTML = places.filter((p) => p.page === page).map((p) => `<div class="sig" data-id="${p.id}" style="left:${p.x * 100}%;top:${p.y * 100}%;width:${p.w * 100}%;height:${p.h * 100}%"><img alt="" src="${sigUrl}"><span class="rs"></span><button type="button" class="x" aria-label="${tr('Quitar', 'Remove')}">×</button></div>`).join('');
+    $('#sg-count').textContent = places.length ? tr(`${places.length} en ${new Set(places.map((p) => p.page)).size} página(s)`, `${places.length} on ${new Set(places.map((p) => p.page)).size} page(s)`) : tr('Ninguna todavía', 'None yet');
+  }
+  const stage = $('#sg-stage');
+  stage.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('.x')) { const id = +t.closest<HTMLElement>('.sig')!.dataset.id!; places = places.filter((p) => p.id !== id); layer(); return; }
+    if (t.closest('.sig') || dragged) return;
+    if (!sigUrl) return toast(tr('Primero hacé tu firma', 'Make your signature first'));
+    const r = stage.getBoundingClientRect(), w = .28, h = (w * r.width) / sigRatio / r.height;
+    places.push({ id: ++uid, page, x: Math.min(1 - w, Math.max(0, (e.clientX - r.left) / r.width - w / 2)), y: Math.min(1 - h, Math.max(0, (e.clientY - r.top) / r.height - h / 2)), w, h }); layer();
+  });
+  let drag: { p: Place; mode: 'move' | 'size'; sx: number; sy: number; ox: number; oy: number; ow: number; oh: number } | null = null, dragged = false;
+  stage.addEventListener('pointerdown', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.sig'); if (!el || (e.target as HTMLElement).closest('.x')) return;
+    const p = places.find((q) => q.id === +el.dataset.id!)!; el.setPointerCapture(e.pointerId); dragged = false;
+    drag = { p, mode: (e.target as HTMLElement).classList.contains('rs') ? 'size' : 'move', sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, ow: p.w, oh: p.h };
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag) return; const r = stage.getBoundingClientRect(), dx = (e.clientX - drag.sx) / r.width, dy = (e.clientY - drag.sy) / r.height, p = drag.p; dragged = true;
+    if (drag.mode === 'move') { p.x = Math.min(1 - p.w, Math.max(0, drag.ox + dx)); p.y = Math.min(1 - p.h, Math.max(0, drag.oy + dy)); }
+    else { p.w = Math.max(.04, Math.min(1 - p.x, drag.ow + dx)); p.h = (p.w * r.width) / sigRatio / r.height; }
+    const el = stage.querySelector<HTMLElement>(`.sig[data-id="${p.id}"]`)!; Object.assign(el.style, { left: p.x * 100 + '%', top: p.y * 100 + '%', width: p.w * 100 + '%', height: p.h * 100 + '%' });
+  });
+  stage.addEventListener('pointerup', () => { drag = null; setTimeout(() => (dragged = false), 0); });
+  $('#sg-prev').addEventListener('click', () => { if (page > 0) { page--; show(); } });
+  $('#sg-next').addEventListener('click', () => { if (doc && page < doc.numPages - 1) { page++; show(); } });
+  $('#sg-all').addEventListener('click', () => {
+    const src = places.filter((p) => p.page === page); if (!src.length || !doc) return toast(tr('Poné una firma en esta página primero', 'Place a signature on this page first'));
+    for (let i = 0; i < doc.numPages; i++) if (i !== page) src.forEach((s) => places.push({ ...s, id: ++uid, page: i })); layer();
+  });
+
+  $('#sg-go').addEventListener('click', async () => {
+    if (!bytes || !places.length || !sigUrl) return toast(tr('Poné al menos una firma', 'Place at least one signature'));
+    try {
+      const { degrees } = await import('pdf-lib');
+      const pdf = await loadLib(bytes), img = await pdf.embedPng(sigUrl), pages = pdf.getPages();
+      for (const p of places) {
+        const pg = pages[p.page], cb = pg.getCropBox(), rot = ((pg.getRotation().angle % 360) + 360) % 360;
+        const [W, H] = rot % 180 ? [cb.height, cb.width] : [cb.width, cb.height];
+        const w = p.w * W, h = p.h * H, vx = p.x * W, vy = H - (p.y + p.h) * H; // visual bottom-left of the box
+        let x: number, y: number;
+        if (rot === 90) { x = cb.x + cb.width - vy; y = cb.y + vx; }
+        else if (rot === 180) { x = cb.x + cb.width - vx; y = cb.y + cb.height - vy; }
+        else if (rot === 270) { x = cb.x + vy; y = cb.y + cb.height - vx; }
+        else { x = cb.x + vx; y = cb.y + vy; }
+        pg.drawImage(img, { x, y, width: w, height: h, rotate: degrees(rot) });
+      }
+      download(pdfBlob(await pdf.save({ useObjectStreams: true })), `${name}-${tr('firmado', 'signed')}.pdf`);
+    } catch (e: any) { toast(e?.message || tr('Algo falló', 'Something failed')); }
+  });
+
+  async function open(f: File) {
+    if (!isPdf(f)) return toast(tr('Eso no es un PDF', "That's not a PDF"));
+    try { bytes = await readFile(f); doc?.destroy(); doc = await openPdf(bytes); name = stem(f.name); page = 0; places = []; $('#sg-drop').hidden = true; $('#sg-work').hidden = false; await show(); }
+    catch (e: any) { toast(/password/i.test(e?.name + e?.message) ? tr('El PDF tiene contraseña', 'The PDF is password-protected') : tr('No se pudo abrir el PDF', "Couldn't open the PDF")); }
+  }
+  const input = $<HTMLInputElement>('#sg-file'), zone = $('#sg-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.[0]) open(input.files[0]); input.value = ''; });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files[0] && isPdf(e.dataTransfer.files[0])) { e.preventDefault(); zone.classList.remove('over'); open(e.dataTransfer.files[0]); } });
+  $('#sg-save').addEventListener('change', () => { if (!$<HTMLInputElement>('#sg-save').checked) localStorage.removeItem('ftd:sig'); });
+  $('#sg-date').addEventListener('change', makeSig); $('#sg-ink').addEventListener('input', makeSig);
+  fontsUi();
+  // restore a remembered signature into the pad
+  const saved = localStorage.getItem('ftd:sig');
+  if (saved) { const im = new Image(); im.onload = () => { base = im; drawPad(); makeSig(); }; im.src = saved; }
+</script>

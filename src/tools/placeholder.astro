@@ -1,0 +1,62 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+const presets = [['1200×630', 'OG'], ['1920×1080', 'Full HD'], ['1080×1080', 'Post'], ['1080×1920', 'Story'], ['800×600', '4:3'], ['300×250', 'Banner'], ['728×90', 'Leaderboard'], ['64×64', L('Avatar', 'Avatar')]];
+---
+<div class="tool split2">
+  <div class="stack">
+    <div class="stagebox checker"><canvas id="ph-c"></canvas></div>
+    <ExportBar lang={lang} id="ph-x" formats={['png', 'jpeg', 'webp', 'avif']} />
+    <div class="stack">
+      <span class="label-row"><span class="label">SVG</span><button class="btn sm" type="button" id="ph-svgdl">{L('Descargar SVG', 'Download SVG')}</button></span>
+      <textarea id="ph-svg" class="mono" rows="3" readonly></textarea>
+      <span class="label-row"><span class="label">Data URI</span><button class="btn sm" type="button" data-copy="#ph-uri">{L('Copiar', 'Copy')}</button></span>
+      <input id="ph-uri" class="mono" readonly />
+    </div>
+  </div>
+  <aside class="panel stack">
+    <div class="row nowrap"><label>{L('Ancho', 'Width')}<input type="number" id="ph-w" value="1200" min="1" max="8000" /></label><label>{L('Alto', 'Height')}<input type="number" id="ph-h" value="630" min="1" max="8000" /></label></div>
+    <div class="chips2">{presets.map(([s, n]) => <button type="button" data-s={s} title={s}>{n}</button>)}</div>
+    <label>{L('Texto (vacío = medidas)', 'Text (empty = size)')}<input id="ph-t" placeholder="1200 × 630" /></label>
+    <div class="row nowrap"><label>{L('Fondo', 'Background')}<input type="color" id="ph-bg" value="#d4d4d8" /></label><label>{L('Texto', 'Text')}<input type="color" id="ph-fg" value="#52525b" /></label></div>
+    <label>{L('Estilo', 'Style')}<select id="ph-st"><option value="plain">{L('Liso', 'Plain')}</option><option value="cross">{L('Con cruz', 'With cross')}</option><option value="grid">{L('Grilla', 'Grid')}</option><option value="stripes">{L('Rayas', 'Stripes')}</option><option value="grad">{L('Degradado', 'Gradient')}</option></select></label>
+    <label><span class="label-row">{L('Tamaño de letra', 'Font size')}<b class="mono" id="ph-fv"></b></span><input type="range" id="ph-f" min="4" max="40" value="10" /></label>
+    <label>{L('Fuente', 'Font')}<select id="ph-font"><option value="system-ui, sans-serif">Sans</option><option value="ui-serif, Georgia, serif">Serif</option><option value="ui-monospace, monospace">Mono</option></select></label>
+  </aside>
+</div>
+<style>.nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; } textarea { resize: vertical; font-size: 12px; }</style>
+<script>
+  import { $, $$, persist, download, wireCopy } from '../lib/ui';
+  import { wireExport } from '../lib/img';
+  const v = (s: string) => $<HTMLInputElement>(s).value;
+  const ids = ['#ph-w', '#ph-h', '#ph-t', '#ph-bg', '#ph-fg', '#ph-st', '#ph-f', '#ph-font'];
+  persist('placeholder', ids.map((i) => $<HTMLInputElement>(i)));
+  ids.forEach((i) => $(i).addEventListener('input', draw));
+  $$<HTMLButtonElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { const [w, h] = b.dataset.s!.split('×'); $<HTMLInputElement>('#ph-w').value = w; $<HTMLInputElement>('#ph-h').value = h; draw(); }));
+  wireCopy();
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&${({ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' } as any)[c]};`);
+  function svg() {
+    const W = Math.max(1, +v('#ph-w') || 1), H = Math.max(1, +v('#ph-h') || 1), t = v('#ph-t') || `${W} × ${H}`, bg = v('#ph-bg'), fg = v('#ph-fg'), st = v('#ph-st');
+    const fs = Math.max(8, Math.round((Math.min(W, H) * +v('#ph-f')) / 100)), sw = Math.max(1, Math.round(Math.min(W, H) / 200));
+    let deco = '', fill = bg, defs = '';
+    if (st === 'cross') deco = `<path d="M0 0L${W} ${H}M${W} 0L0 ${H}" stroke="${fg}" stroke-opacity=".25" stroke-width="${sw}"/>`;
+    if (st === 'grid') { const g = Math.max(8, Math.round(Math.min(W, H) / 10)); defs = `<pattern id="g" width="${g}" height="${g}" patternUnits="userSpaceOnUse"><path d="M${g} 0H0V${g}" fill="none" stroke="${fg}" stroke-opacity=".18" stroke-width="${sw}"/></pattern>`; deco = `<rect width="100%" height="100%" fill="url(#g)"/>`; }
+    if (st === 'stripes') { const g = Math.max(8, Math.round(Math.min(W, H) / 14)); defs = `<pattern id="s" width="${g}" height="${g}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${g / 2}" height="${g}" fill="${fg}" fill-opacity=".1"/></pattern>`; deco = `<rect width="100%" height="100%" fill="url(#s)"/>`; }
+    if (st === 'grad') { defs = `<linearGradient id="l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${fg}" stop-opacity=".45"/></linearGradient>`; fill = 'url(#l)'; }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${defs ? `<defs>${defs}</defs>` : ''}<rect width="100%" height="100%" fill="${fill}"/>${deco}<text x="50%" y="50%" fill="${fg}" font-family="${v('#ph-font')}" font-size="${fs}" font-weight="600" text-anchor="middle" dominant-baseline="central">${esc(t)}</text></svg>`;
+  }
+  let cur: HTMLCanvasElement | null = null;
+  async function draw() {
+    $('#ph-fv').textContent = v('#ph-f') + '%';
+    const s = svg(); $<HTMLTextAreaElement>('#ph-svg').value = s;
+    $<HTMLInputElement>('#ph-uri').value = 'data:image/svg+xml,' + encodeURIComponent(s).replace(/%20/g, ' ').replace(/%3D/g, '=').replace(/%3A/g, ':').replace(/%2F/g, '/').replace(/%22/g, "'");
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); await img.decode();
+    const c = $<HTMLCanvasElement>('#ph-c'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d')!.drawImage(img, 0, 0); cur = c;
+  }
+  $('#ph-svgdl').addEventListener('click', () => download(svg(), `placeholder-${v('#ph-w')}x${v('#ph-h')}.svg`, 'image/svg+xml'));
+  wireExport($('#ph-x'), () => cur, () => `placeholder-${v('#ph-w')}x${v('#ph-h')}`);
+  draw();
+</script>

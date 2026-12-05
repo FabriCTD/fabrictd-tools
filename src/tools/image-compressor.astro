@@ -165,7 +165,7 @@ const L = (a: string, b: string) => (es ? a : b);
 
   type Entry = { id: number; file: File; thumb: string; img?: ImageData; out?: { blob: Blob; w: number; h: number; key: string }; el: HTMLButtonElement };
   const lane = new CodecLane(); let pool: CodecPool | null = null;
-  const entries: Entry[] = []; let cur: Entry | null = null; let uid = 0;
+  const entries: Entry[] = []; let cur: Entry | null = null; let uid = 0; let timer = 0;
   const num = (id: string) => +$<HTMLInputElement>(id).value, chk = (id: string) => $<HTMLInputElement>(id).checked;
 
   // ---------- settings ----------
@@ -343,7 +343,7 @@ const L = (a: string, b: string) => (es ? a : b);
     }
   }
 
-  let timer = 0;
+
   function schedule() { clearTimeout(timer); timer = window.setTimeout(preview, 220); entries.forEach(stat); totals(); }
   async function preview() {
     const e = cur; if (!e?.img) return;

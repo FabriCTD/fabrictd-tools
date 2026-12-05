@@ -1,0 +1,70 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="tr-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen para vectorizar', 'Drop an image to vectorise')}</strong><span class="hint">{L('Funciona mejor con logos, íconos e ilustraciones de colores planos', 'Works best with logos, icons and flat-colour illustrations')}</span></div>
+  <input type="file" id="tr-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="tr-work" hidden>
+    <div class="stack">
+      <div class="grid2">
+        <figure class="fig"><figcaption>{L('Original', 'Original')}</figcaption><div class="stagebox checker pv"><canvas id="tr-src"></canvas></div></figure>
+        <figure class="fig"><figcaption id="tr-cap">SVG</figcaption><div class="stagebox checker pv" id="tr-out"></div></figure>
+      </div>
+      <div class="row"><span class="hint" id="tr-stat"></span><span class="spacer"></span><button class="btn" type="button" id="tr-copy">{L('Copiar SVG', 'Copy SVG')}</button><button class="btn primary" type="button" id="tr-dl">{L('Descargar SVG', 'Download SVG')}</button></div>
+    </div>
+    <aside class="panel stack">
+      <span class="label">{L('Tipo de imagen', 'Image type')}</span>
+      <div class="seg" id="tr-pre"><button type="button" data-value="logo" aria-pressed="true">Logo</button><button type="button" data-value="illu" aria-pressed="false">{L('Ilustración', 'Illustration')}</button><button type="button" data-value="photo" aria-pressed="false">{L('Foto', 'Photo')}</button><button type="button" data-value="bw" aria-pressed="false">{L('B/N', 'B/W')}</button></div>
+      <label><span class="label-row">{L('Colores', 'Colours')}<b class="mono" id="tr-cv"></b></span><input type="range" id="tr-c" min="2" max="64" value="8" /></label>
+      <label><span class="label-row">{L('Detalle', 'Detail')}<b class="mono" id="tr-dv"></b></span><input type="range" id="tr-d" min="1" max="10" value="6" /></label>
+      <label><span class="label-row">{L('Ignorar manchas menores a', 'Ignore specks under')}<b class="mono" id="tr-nv"></b></span><input type="range" id="tr-n" min="0" max="64" value="8" /></label>
+      <label><span class="label-row">{L('Suavizado previo', 'Pre-blur')}<b class="mono" id="tr-bv"></b></span><input type="range" id="tr-b" min="0" max="5" value="0" /></label>
+      <label class="check"><input type="checkbox" id="tr-ra" checked />{L('Mejorar ángulos rectos', 'Enhance right angles')}</label>
+      <label class="check"><input type="checkbox" id="tr-min" checked />{L('Optimizar con SVGO', 'Optimise with SVGO')}</label>
+      <label class="check"><input type="checkbox" id="tr-bg" />{L('Quitar el color de fondo', 'Remove background colour')}</label>
+    </aside>
+  </div>
+</div>
+<style>
+  .fig { margin: 0; display: grid; gap: 6px; } .fig figcaption { font: 12px var(--mono); color: var(--ink-3); }
+  .pv { height: min(52vh, 440px); display: grid; place-items: center; padding: 10px; }
+  .pv canvas, .pv :global(img) { max-width: 100%; max-height: 100%; }
+</style>
+<script>
+  import { $, $$, seg, tr, fmtBytes, copy, download } from '../lib/ui';
+  import { imageInput, loadCanvas, baseName } from '../lib/img';
+  let file: File | null = null, src: HTMLCanvasElement | null = null, svg = '', id = 0, timer = 0;
+  const w = new Worker(new URL('../lib/trace.worker.ts', import.meta.url), { type: 'module' });
+  const P: Record<string, [number, number, number, number]> = { logo: [6, 7, 8, 0], illu: [16, 6, 8, 0], photo: [32, 4, 16, 1], bw: [2, 6, 8, 0] }; // colours, detail, pathomit, blur
+  const pre = seg($('#tr-pre'), (v) => { const [c, d, n, b] = P[v]; $<HTMLInputElement>('#tr-c').value = String(c); $<HTMLInputElement>('#tr-d').value = String(d); $<HTMLInputElement>('#tr-n').value = String(n); $<HTMLInputElement>('#tr-b').value = String(b); go(); });
+  const n = (s: string) => +$<HTMLInputElement>(s).value;
+  $$('aside input').forEach((i) => i.addEventListener('input', go));
+  function go() {
+    $('#tr-cv').textContent = String(n('#tr-c')); $('#tr-dv').textContent = String(n('#tr-d')); $('#tr-nv').textContent = n('#tr-n') + ' px'; $('#tr-bv').textContent = String(n('#tr-b'));
+    clearTimeout(timer); timer = window.setTimeout(run, 180);
+  }
+  function run() {
+    if (!src) return;
+    const img = src.getContext('2d')!.getImageData(0, 0, src.width, src.height);
+    if ($<HTMLInputElement>('#tr-bg').checked) { const d = img.data, r = d[0], g = d[1], b = d[2]; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - r) + Math.abs(d[i + 1] - g) + Math.abs(d[i + 2] - b) < 40) d[i + 3] = 0; }
+    const t = (11 - n('#tr-d')) / 4, bw = pre.get() === 'bw';
+    const opts = { numberofcolors: n('#tr-c'), ltres: t, qtres: t, pathomit: n('#tr-n'), blurradius: n('#tr-b'), blurdelta: 20, rightangleenhance: $<HTMLInputElement>('#tr-ra').checked, colorsampling: bw ? 0 : 2, colorquantcycles: 3, mincolorratio: 0, roundcoords: 1, strokewidth: 0, linefilter: n('#tr-n') > 0, ...(bw ? { pal: [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }] } : {}) };
+    $('#tr-stat').textContent = tr('Vectorizando…', 'Tracing…');
+    w.postMessage({ id: ++id, img, opts, min: $<HTMLInputElement>('#tr-min').checked });
+  }
+  w.onmessage = (e) => {
+    if (e.data.id !== id) return; if (e.data.error) { $('#tr-stat').textContent = e.data.error; return; }
+    svg = e.data.svg; const box = $('#tr-out'); box.innerHTML = ''; const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); box.append(i);
+    const paths = (svg.match(/<path/g) || []).length;
+    $('#tr-cap').textContent = `SVG · ${fmtBytes(new Blob([svg]).size)}`; $('#tr-stat').textContent = tr(`${paths} trazados`, `${paths} paths`);
+  };
+  imageInput($('#tr-drop'), $<HTMLInputElement>('#tr-file'), async ([f]) => {
+    file = f; src = await loadCanvas(f, 900); const c = $<HTMLCanvasElement>('#tr-src'); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0);
+    $('#tr-drop').hidden = true; $('#tr-work').hidden = false; go();
+  });
+  $('#tr-copy').addEventListener('click', () => svg && copy(svg));
+  $('#tr-dl').addEventListener('click', () => svg && download(svg, baseName(file) + '.svg', 'image/svg+xml'));
+</script>

@@ -1,0 +1,115 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="dk-drop" tabindex="0" role="button"><strong>{L('Soltá una foto torcida', 'Drop a skewed photo')}</strong><span class="hint">{L('Documentos, pizarras, cuadros, pantallas: marcá las 4 esquinas y queda derecho', 'Documents, whiteboards, paintings, screens: mark the 4 corners and it comes out straight')}</span></div>
+  <input type="file" id="dk-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="dk-work" hidden>
+    <div class="stack">
+      <div class="seg" id="dk-view"><button type="button" data-value="edit" aria-pressed="true">{L('Marcar esquinas', 'Mark corners')}</button><button type="button" data-value="out" aria-pressed="false">{L('Resultado', 'Result')}</button></div>
+      <div class="ed" id="dk-ed"><canvas id="dk-c"></canvas><svg id="dk-svg"></svg><canvas id="dk-lens" width="120" height="120"></canvas></div>
+      <div class="stagebox checker" id="dk-outw" hidden><canvas id="dk-o"></canvas></div>
+      <p class="hint">{L('Arrastrá los puntos. Con el teclado: Tab para elegir un punto y flechas para moverlo (Shift = más rápido).', 'Drag the points. Keyboard: Tab to pick a point, arrows to move it (Shift = faster).')}</p>
+      <ExportBar lang={lang} id="dk-x" formats={['jpeg', 'png', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      <label>{L('Proporción de salida', 'Output aspect')}<select id="dk-ar"><option value="auto">{L('Automática (según las esquinas)', 'Automatic (from corners)')}</option><option value="0.7071">A4 / A3 ({L('vertical', 'portrait')})</option><option value="1.4142">A4 / A3 ({L('horizontal', 'landscape')})</option><option value="0.7727">Carta / Letter</option><option value="1">1:1</option><option value="1.7778">16:9</option><option value="1.3333">4:3</option><option value="0.5714">{L('Tarjeta (vertical)', 'Card (portrait)')}</option><option value="1.75">{L('Tarjeta de presentación', 'Business card')}</option></select></label>
+      <label>{L('Mejora', 'Enhance')}<select id="dk-en"><option value="none">{L('Ninguna', 'None')}</option><option value="auto">{L('Niveles automáticos', 'Auto levels')}</option><option value="doc">{L('Documento (fondo blanco)', 'Document (white background)')}</option><option value="bw">{L('Blanco y negro (escaneo)', 'Black & white (scan)')}</option></select></label>
+      <button class="btn" type="button" id="dk-reset">{L('Reiniciar esquinas', 'Reset corners')}</button>
+      <p class="hint mono" id="dk-info"></p>
+    </aside>
+  </div>
+</div>
+<style>
+  .ed { position: relative; line-height: 0; user-select: none; touch-action: none; max-width: 100%; width: fit-content; }
+  .ed canvas#dk-c { max-width: 100%; max-height: 66vh; border-radius: 8px; }
+  #dk-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #dk-svg :global(circle) { fill: rgb(255 255 255 / .25); stroke: #fff; stroke-width: 2; cursor: grab; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .6)); outline: none; }
+  #dk-svg :global(circle:focus-visible) { stroke: var(--accent); stroke-width: 3; }
+  #dk-lens { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 4px 18px rgb(0 0 0 / .4); pointer-events: none; display: none; }
+</style>
+<script>
+  import { $, seg } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  type P = [number, number];
+  let file: File | null = null, src: HTMLCanvasElement | null = null, pts: P[] = [], drag = -1, out: HTMLCanvasElement | null = null, timer = 0;
+  const view = seg($('#dk-view'), (v) => { $('#dk-ed').hidden = v !== 'edit'; $('#dk-outw').hidden = v !== 'out'; if (v === 'out') warp(); });
+  const svg = $<SVGSVGElement>('#dk-svg' as any), cv = $<HTMLCanvasElement>('#dk-c'), lens = $<HTMLCanvasElement>('#dk-lens');
+  const reset = () => { const W = src!.width, H = src!.height, m = 0.08; pts = [[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]]; drawSvg(); };
+  function drawSvg() {
+    if (!src) return; const W = src.width, H = src.height, r = Math.max(W, H) / 70;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<path d="M0 0H${W}V${H}H0Z M${pts.map((p) => p.join(' ')).join(' L')}Z" fill="rgb(0 0 0 / .45)" fill-rule="evenodd"/><path d="M${pts.map((p) => p.join(' ')).join(' L')}Z" fill="none" stroke="#fff" stroke-width="${r / 4}"/>` +
+      pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" data-i="${i}" tabindex="0" role="slider" aria-label="${['↖', '↗', '↘', '↙'][i]}"/>`).join('');
+    const [w, h] = dims(); $('#dk-info').textContent = `${w} × ${h} px`;
+  }
+  const toImg = (e: PointerEvent): P => { const b = svg.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * src!.width, ((e.clientY - b.top) / b.height) * src!.height]; };
+  svg.addEventListener('pointerdown', (e) => {
+    const t = (e.target as Element).closest('circle'); const p = toImg(e);
+    drag = t ? +t.getAttribute('data-i')! : pts.reduce((bi, q, i) => (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(pts[bi][0] - p[0], pts[bi][1] - p[1]) ? i : bi), 0);
+    svg.setPointerCapture(e.pointerId); move(e);
+  });
+  svg.addEventListener('pointermove', (e) => { if (drag >= 0) move(e); });
+  svg.addEventListener('pointerup', () => { drag = -1; lens.style.display = 'none'; });
+  function move(e: PointerEvent) {
+    const p = toImg(e); pts[drag] = [Math.max(0, Math.min(src!.width, p[0])), Math.max(0, Math.min(src!.height, p[1]))]; drawSvg();
+    // magnifier
+    const b = svg.getBoundingClientRect(), eb = $('#dk-ed').getBoundingClientRect(), x = lens.getContext('2d')!, z = 60 * (src!.width / b.width) / 3;
+    x.clearRect(0, 0, 120, 120); x.imageSmoothingEnabled = false; x.drawImage(src!, pts[drag][0] - z, pts[drag][1] - z, z * 2, z * 2, 0, 0, 120, 120);
+    x.strokeStyle = '#f43'; x.lineWidth = 1; x.beginPath(); x.moveTo(60, 50); x.lineTo(60, 70); x.moveTo(50, 60); x.lineTo(70, 60); x.stroke();
+    const lx = e.clientX - eb.left, ly = e.clientY - eb.top; lens.style.display = 'block'; lens.style.left = (lx < 150 && ly < 150 ? eb.width - 130 : 10) + 'px'; lens.style.top = '10px';
+  }
+  svg.addEventListener('keydown', (e) => {
+    const t = (e.target as Element).closest('circle'); if (!t) return; const i = +t.getAttribute('data-i')!, s = (e.shiftKey ? 10 : 1) * Math.max(1, src!.width / 800);
+    const d: Record<string, P> = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }; if (!d[e.key]) return; e.preventDefault();
+    pts[i] = [pts[i][0] + d[e.key][0], pts[i][1] + d[e.key][1]]; drawSvg(); (svg.querySelector(`[data-i="${i}"]`) as SVGElement).focus();
+  });
+  const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function dims(): [number, number] {
+    let w = Math.max(dist(pts[0], pts[1]), dist(pts[3], pts[2])), h = Math.max(dist(pts[0], pts[3]), dist(pts[1], pts[2]));
+    const ar = $<HTMLSelectElement>('#dk-ar').value; if (ar !== 'auto') { const a = +ar, area = w * h; w = Math.sqrt(area * a); h = w / a; }
+    return [Math.round(w), Math.round(h)];
+  }
+  /** Homography mapping the unit square corners to quad q (solve 8×8 by Gauss). */
+  function homography(from: P[], to: P[]) {
+    const A: number[][] = [];
+    for (let i = 0; i < 4; i++) { const [x, y] = from[i], [u, v] = to[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]); A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]); }
+    for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]]; for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k]; } }
+    return [...A.map((r, i) => r[8] / r[i]), 1];
+  }
+  function warp() {
+    if (!src) return; const [W, H] = dims(), h = homography([[0, 0], [W, 0], [W, H], [0, H]], pts);
+    const sd = src.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, src.width, src.height), s = sd.data, SW = src.width, SH = src.height;
+    out = newCanvas(W, H); const ox = out.getContext('2d')!, od = ox.createImageData(W, H), o = od.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const z = h[6] * x + h[7] * y + h[8], u = (h[0] * x + h[1] * y + h[2]) / z, v = (h[3] * x + h[4] * y + h[5]) / z;
+      const x0 = Math.max(0, Math.min(SW - 2, Math.floor(u))), y0 = Math.max(0, Math.min(SH - 2, Math.floor(v))), fx = Math.min(1, Math.max(0, u - x0)), fy = Math.min(1, Math.max(0, v - y0));
+      const i00 = (y0 * SW + x0) * 4, i10 = i00 + 4, i01 = i00 + SW * 4, i11 = i01 + 4, j = (y * W + x) * 4;
+      for (let c = 0; c < 4; c++) o[j + c] = (s[i00 + c] * (1 - fx) + s[i10 + c] * fx) * (1 - fy) + (s[i01 + c] * (1 - fx) + s[i11 + c] * fx) * fy;
+    }
+    enhance(od); ox.putImageData(od, 0, 0);
+    const c = $<HTMLCanvasElement>('#dk-o'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(out, 0, 0);
+  }
+  function enhance(img: ImageData) {
+    const m = $<HTMLSelectElement>('#dk-en').value, d = img.data; if (m === 'none') return;
+    const pct = (ch: number, p: number) => { const h = new Array(256).fill(0); for (let i = ch; i < d.length; i += 4) h[d[i]]++; let acc = 0; const n = d.length / 4; for (let k = 0; k < 256; k++) { acc += h[k]; if (acc >= n * p) return k; } return 255; };
+    if (m === 'auto') { for (let c = 0; c < 3; c++) { const lo = pct(c, .005), hi = pct(c, .995), k = 255 / Math.max(1, hi - lo); for (let i = c; i < d.length; i += 4) d[i] = (d[i] - lo) * k; } return; }
+    const lo = Math.min(pct(0, .02), pct(1, .02), pct(2, .02)), hi = Math.min(pct(0, .7), pct(1, .7), pct(2, .7)), k = 255 / Math.max(1, hi - lo);
+    for (let i = 0; i < d.length; i += 4) {
+      if (m === 'bw') { const l = (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11 - lo) * k; const v = l > 170 ? 255 : l < 90 ? 0 : (l - 90) * 3.2; d[i] = d[i + 1] = d[i + 2] = v; }
+      else for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, (d[i + c] - lo) * k);
+    }
+  }
+  $('#dk-ar').addEventListener('input', () => { drawSvg(); if (view.get() === 'out') warp(); });
+  $('#dk-en').addEventListener('input', () => { if (view.get() === 'out') { clearTimeout(timer); timer = window.setTimeout(warp, 30); } });
+  $('#dk-reset').addEventListener('click', reset);
+  imageInput($('#dk-drop'), $<HTMLInputElement>('#dk-file'), async ([f]) => {
+    file = f; src = await loadCanvas(f, 4000); cv.width = src.width; cv.height = src.height; cv.getContext('2d')!.drawImage(src, 0, 0);
+    $('#dk-drop').hidden = true; $('#dk-work').hidden = false; reset(); view.set('edit');
+  });
+  wireExport($('#dk-x'), () => { warp(); return out; }, () => baseName(file) + '-straight');
+</script>

@@ -1,0 +1,81 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="seg" id="b6-mode"><button type="button" data-value="enc" aria-pressed="true">{L('Imagen → Base64', 'Image → Base64')}</button><button type="button" data-value="dec" aria-pressed="false">{L('Base64 → Imagen', 'Base64 → Image')}</button></div>
+  <div id="b6-enc" class="stack">
+    <div class="drop" id="b6-drop" tabindex="0" role="button"><strong>{L('Soltá, pegá o elegí una imagen', 'Drop, paste or pick an image')}</strong> <span class="hint">{L('SVG, PNG, JPG, WebP, GIF, ICO…', 'SVG, PNG, JPG, WebP, GIF, ICO…')}</span></div>
+    <input type="file" id="b6-file" accept="image/*,.svg,.ico" hidden />
+    <div class="split2" id="b6-out" hidden>
+      <div class="stack">
+        <div class="row"><img id="b6-img" alt="" /><dl class="kv" id="b6-kv"></dl></div>
+        <label class="check"><input type="checkbox" id="b6-re" />{L('Recomprimir a WebP para que pese menos', 'Re-encode as WebP to make it smaller')}</label>
+        <label class="check" id="b6-svgw"><input type="checkbox" id="b6-svgu" checked />{L('SVG sin Base64 (URL-encoded, más corto)', 'SVG without Base64 (URL-encoded, shorter)')}</label>
+      </div>
+      <div class="stack" id="b6-list"></div>
+    </div>
+  </div>
+  <div id="b6-dec" class="stack" hidden>
+    <label>{L('Pegá un data URI o Base64 puro', 'Paste a data URI or raw Base64')}<textarea id="b6-in" rows="6" class="mono" spellcheck="false" placeholder="data:image/png;base64,iVBORw0KGgo…"></textarea></label>
+    <p class="err" id="b6-err"></p>
+    <div class="row" id="b6-dres" hidden><img id="b6-dimg" alt="" /><span class="hint mono" id="b6-dinfo"></span><span class="spacer"></span><button class="btn primary" type="button" id="b6-ddl">{L('Descargar', 'Download')}</button></div>
+  </div>
+</div>
+<style is:global>
+  #b6-img, #b6-dimg { max-width: 160px; max-height: 160px; border-radius: 8px; background: repeating-conic-gradient(var(--sunk) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+  #b6-list .item { display: grid; gap: 4px; } #b6-list .item textarea { font-size: 11.5px; resize: vertical; }
+</style>
+<script>
+  import { $, seg, tr, fmtBytes, copy, download } from '../lib/ui';
+  import { imageInput } from '../lib/img';
+  let file: File | null = null;
+  seg($('#b6-mode'), (m) => { $('#b6-enc').hidden = m !== 'enc'; $('#b6-dec').hidden = m !== 'dec'; });
+  const toB64 = (b: Blob) => new Promise<string>((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result as string); fr.readAsDataURL(b); });
+  async function run() {
+    if (!file) return;
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    $('#b6-svgw').hidden = !isSvg; $('#b6-re').parentElement!.hidden = isSvg;
+    let blob: Blob = file, uri: string;
+    if (!isSvg && $<HTMLInputElement>('#b6-re').checked) {
+      const bm = await createImageBitmap(file), c = new OffscreenCanvas(bm.width, bm.height); c.getContext('2d')!.drawImage(bm, 0, 0); blob = await c.convertToBlob({ type: 'image/webp', quality: .85 });
+    }
+    if (isSvg && $<HTMLInputElement>('#b6-svgu').checked) {
+      const s = (await file.text()).replace(/\s+/g, ' ').replace(/> </g, '><').replace(/"/g, "'").trim();
+      uri = 'data:image/svg+xml,' + s.replace(/[\r\n%#()<>?[\\\]^`{|}]/g, encodeURIComponent);
+    } else uri = await toB64(blob);
+    $<HTMLImageElement>('#b6-img').src = uri;
+    const out: [string, string][] = [['Data URI', uri], ['CSS', `background-image: url("${uri}");`], ['HTML', `<img src="${uri}" alt="" />`], ['Markdown', `![](${uri})`], [tr('Base64 puro', 'Raw Base64'), uri.includes(';base64,') ? uri.split(',')[1] : btoa(unescape(encodeURIComponent(await file.text())))]];
+    $('#b6-list').innerHTML = '';
+    for (const [k, v] of out) {
+      const d = document.createElement('div'); d.className = 'item';
+      d.innerHTML = `<span class="label-row"><span class="label">${k}</span><button class="btn sm" type="button">${tr('Copiar', 'Copy')}</button></span><textarea rows="2" class="mono" readonly></textarea>`;
+      d.querySelector('textarea')!.value = v; d.querySelector('button')!.onclick = () => copy(v); $('#b6-list').append(d);
+    }
+    $('#b6-kv').innerHTML = `<dt>${tr('Archivo', 'File')}</dt><dd>${fmtBytes(file.size)}</dd><dd></dd><dt>Data URI</dt><dd>${fmtBytes(uri.length)}</dd><dd></dd><dt>${tr('Diferencia', 'Overhead')}</dt><dd>${uri.length > file.size ? '+' : ''}${Math.round((uri.length / file.size - 1) * 100)}%</dd><dd></dd>`;
+    if (uri.length > 20000) $('#b6-kv').insertAdjacentHTML('beforeend', `<dt></dt><dd class="hint" style="font-family:inherit">${tr('Más de 20 KB: conviene un archivo aparte.', 'Over 20 KB: a separate file is usually better.')}</dd><dd></dd>`);
+    $('#b6-out').hidden = false;
+  }
+  imageInput($('#b6-drop'), $<HTMLInputElement>('#b6-file'), ([f]) => { file = f; run(); });
+  $('#b6-re').addEventListener('input', run); $('#b6-svgu').addEventListener('input', run);
+
+  let dec: Blob | null = null;
+  const sigs: [number[], string][] = [[[0x89, 0x50], 'image/png'], [[0xff, 0xd8], 'image/jpeg'], [[0x47, 0x49], 'image/gif'], [[0x52, 0x49], 'image/webp'], [[0x3c], 'image/svg+xml'], [[0x42, 0x4d], 'image/bmp'], [[0, 0, 1, 0], 'image/x-icon']];
+  $('#b6-in').addEventListener('input', () => {
+    const s = $<HTMLTextAreaElement>('#b6-in').value.trim(); $('#b6-err').textContent = ''; $('#b6-dres').hidden = true; if (!s) return;
+    try {
+      let mime = '', bytes: Uint8Array;
+      const m = s.match(/^data:([^;,]+)(;base64)?,(.*)$/s);
+      if (m && !m[2]) { mime = m[1]; bytes = new TextEncoder().encode(decodeURIComponent(m[3])); }
+      else { const b = atob((m ? m[3] : s).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/')); bytes = Uint8Array.from(b, (c) => c.charCodeAt(0)); mime = m?.[1] || ''; }
+      if (!mime) mime = sigs.find(([sg]) => sg.every((x, i) => bytes[i] === x))?.[1] || 'application/octet-stream';
+      dec = new Blob([bytes as BlobPart], { type: mime });
+      const img = $<HTMLImageElement>('#b6-dimg'); img.src = URL.createObjectURL(dec);
+      img.onload = () => { $('#b6-dinfo').textContent = `${img.naturalWidth} × ${img.naturalHeight} · ${mime} · ${fmtBytes(dec!.size)}`; $('#b6-dres').hidden = false; };
+      img.onerror = () => { $('#b6-err').textContent = tr('Se decodificó, pero no es una imagen que el navegador pueda mostrar.', "It decoded, but it isn't an image the browser can display."); };
+    } catch { $('#b6-err').textContent = tr('Eso no es Base64 válido.', "That isn't valid Base64."); }
+  });
+  $('#b6-ddl').addEventListener('click', () => { if (dec) download(dec, 'imagen.' + (dec.type.split('/')[1] || 'bin').replace('svg+xml', 'svg').replace('x-icon', 'ico').replace('jpeg', 'jpg')); });
+</script>

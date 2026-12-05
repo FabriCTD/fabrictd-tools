@@ -1,0 +1,83 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="ia-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen', 'Drop an image')}</strong><span class="hint">{L('Medidas, peso, EXIF, GPS, colores e histograma. Nada sale de tu equipo.', 'Size, weight, EXIF, GPS, colours and histogram. Nothing leaves your device.')}</span></div>
+  <input type="file" id="ia-file" accept="image/*,.heic,.heif,.jxl,.tif,.tiff" hidden />
+  <div class="split2" id="ia-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="ia-c"></canvas></div>
+      <div class="panel stack"><span class="label">{L('Histograma', 'Histogram')}</span><canvas id="ia-h" width="512" height="140" class="hist"></canvas>
+        <div class="seg" id="ia-hm"><button type="button" data-value="rgb" aria-pressed="true">RGB</button><button type="button" data-value="l" aria-pressed="false">{L('Luminancia', 'Luminance')}</button></div></div>
+      <div class="panel stack"><span class="label">{L('Colores principales', 'Main colours')}</span><div class="sw" id="ia-sw"></div></div>
+    </div>
+    <aside class="stack">
+      <div class="panel"><dl class="kv" id="ia-basic"></dl></div>
+      <div class="panel" id="ia-gpsw" hidden><span class="label">GPS</span><dl class="kv" id="ia-gps"></dl><p class="hint">{L('Si vas a compartir la foto, conviene borrar esto con “Borrar metadatos”.', 'If you share this photo, consider removing this with the “Metadata stripper”.')}</p></div>
+      <div class="panel"><span class="label">{L('Metadatos', 'Metadata')}</span><input id="ia-q" placeholder={L('Filtrar…', 'Filter…')} /><dl class="kv meta" id="ia-meta"></dl></div>
+      <button class="btn" type="button" id="ia-json">{L('Descargar todo como JSON', 'Download everything as JSON')}</button>
+    </aside>
+  </div>
+</div>
+<style>
+  .hist { width: 100%; height: 140px; background: var(--sunk); border-radius: 8px; }
+  .sw { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .sw :global(button) { display: grid; gap: 4px; border: 0; background: none; padding: 0; cursor: pointer; font: 11.5px var(--mono); color: var(--ink-2); text-align: left; }
+  .sw :global(i) { height: 44px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
+  .meta { max-height: 420px; overflow: auto; margin-top: 8px; grid-template-columns: max-content 1fr; }
+  .kv :global(dd a) { color: var(--accent); }
+</style>
+<script>
+  import { $, seg, tr, fmtBytes, copy, download } from '../lib/ui';
+  import { imageInput, loadCanvas } from '../lib/img';
+  import { sniff } from '../lib/encoders';
+  import { quantize } from 'gifenc';
+  import exifr from 'exifr';
+  let hist: number[][] = [], meta: Record<string, unknown> = {}, info: Record<string, unknown> = {};
+  const hm = seg($('#ia-hm'), () => drawHist());
+  const esc = (s: unknown) => String(s).replace(/[&<>]/g, (c) => `&${({ '&': 'amp', '<': 'lt', '>': 'gt' } as any)[c]};`);
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const fmtVal = (v: unknown): string => v instanceof Date ? v.toLocaleString() : v instanceof Uint8Array || ArrayBuffer.isView(v) ? `[${(v as Uint8Array).length} bytes]` : Array.isArray(v) ? v.map(fmtVal).join(', ') : typeof v === 'number' ? String(Math.round(v * 10000) / 10000) : typeof v === 'object' && v ? JSON.stringify(v) : String(v);
+  function drawHist() {
+    const c = $<HTMLCanvasElement>('#ia-h'), x = c.getContext('2d')!; x.clearRect(0, 0, 512, 140); if (!hist.length) return;
+    const sets = hm.get() === 'rgb' ? [[hist[0], '#ef4444'], [hist[1], '#22c55e'], [hist[2], '#3b82f6']] as const : [[hist[3], getComputedStyle(document.body).color]] as const;
+    const max = Math.max(...sets.flatMap(([h]) => h.slice(2, 254)));
+    x.globalCompositeOperation = hm.get() === 'rgb' ? 'screen' : 'source-over';
+    for (const [h, col] of sets) { x.fillStyle = col; x.globalAlpha = .75; x.beginPath(); x.moveTo(0, 140); h.forEach((v, i) => x.lineTo(i * 2, 140 - Math.min(1, v / max) * 136)); x.lineTo(512, 140); x.fill(); }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+  }
+  async function load(f: File) {
+    const head = new Uint8Array(await f.slice(0, 64).arrayBuffer()), c = await loadCanvas(f), W = c.width, H = c.height;
+    const v = $<HTMLCanvasElement>('#ia-c'); v.width = W; v.height = H; v.getContext('2d')!.drawImage(c, 0, 0);
+    const k = Math.min(1, 400 / Math.max(W, H)), sm = document.createElement('canvas'); sm.width = Math.max(1, W * k | 0); sm.height = Math.max(1, H * k | 0);
+    const sx = sm.getContext('2d', { willReadFrequently: true })!; sx.drawImage(c, 0, 0, sm.width, sm.height); const d = sx.getImageData(0, 0, sm.width, sm.height).data;
+    hist = [0, 1, 2, 3].map(() => new Array(256).fill(0)); let alpha = false, sumL = 0;
+    for (let i = 0; i < d.length; i += 4) { hist[0][d[i]]++; hist[1][d[i + 1]]++; hist[2][d[i + 2]]++; const l = Math.round(d[i] * .2126 + d[i + 1] * .7152 + d[i + 2] * .0722); hist[3][l]++; sumL += l; if (d[i + 3] < 255) alpha = true; }
+    drawHist();
+    const pal = quantize(d, 8, { format: 'rgb565' }) as number[][], counts = new Array(pal.length).fill(0);
+    for (let i = 0; i < d.length; i += 16) { let bi = 0, bd = 1e9; pal.forEach((p, j) => { const q = (p[0] - d[i]) ** 2 + (p[1] - d[i + 1]) ** 2 + (p[2] - d[i + 2]) ** 2; if (q < bd) { bd = q; bi = j; } }); counts[bi]++; }
+    const tot = counts.reduce((a, b) => a + b, 0), hex = (p: number[]) => '#' + p.map((x) => x.toString(16).padStart(2, '0')).join('');
+    $('#ia-sw').innerHTML = pal.map((p, i) => [p, counts[i]] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([p, n]) => `<button type="button" data-h="${hex(p)}"><i style="background:${hex(p)}"></i>${hex(p)} · ${Math.round((n / tot) * 100)}%</button>`).join('');
+    $('#ia-sw').onclick = (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); };
+    const g = gcd(W, H), mp = (W * H) / 1e6;
+    info = { [tr('Archivo', 'File')]: f.name, [tr('Formato', 'Format')]: sniff(head).toUpperCase() || f.type, [tr('Tamaño', 'Size')]: `${W} × ${H} px`, [tr('Proporción', 'Aspect')]: `${W / g}:${H / g}${W / g > 50 ? ` (≈ ${(W / H).toFixed(3)})` : ''}`, [tr('Megapíxeles', 'Megapixels')]: mp.toFixed(2) + ' MP', [tr('Peso', 'Weight')]: fmtBytes(f.size), [tr('Bits por píxel', 'Bits per pixel')]: ((f.size * 8) / (W * H)).toFixed(2), [tr('Transparencia', 'Transparency')]: alpha ? tr('Sí', 'Yes') : tr('No', 'No'), [tr('Brillo medio', 'Mean brightness')]: Math.round((sumL / (d.length / 4) / 255) * 100) + '%', [tr('Impresión a 300 ppp', 'Print at 300 dpi')]: `${((W / 300) * 2.54).toFixed(1)} × ${((H / 300) * 2.54).toFixed(1)} cm` };
+    if (f.lastModified) info[tr('Modificado', 'Modified')] = new Date(f.lastModified).toLocaleString();
+    $('#ia-basic').innerHTML = Object.entries(info).map(([k, v]) => `<dt>${k}</dt><dd style="grid-column:span 2">${esc(v)}</dd>`).join('');
+    meta = {}; try { meta = (await exifr.parse(f, { tiff: true, exif: true, gps: true, xmp: true, iptc: true, icc: true, jfif: true, ihdr: true, interop: true, translateValues: true, mergeOutput: true })) || {}; } catch {}
+    const lat = meta.latitude as number, lon = meta.longitude as number;
+    $('#ia-gpsw').hidden = lat == null;
+    if (lat != null) $('#ia-gps').innerHTML = `<dt>${tr('Coordenadas', 'Coordinates')}</dt><dd style="grid-column:span 2">${lat.toFixed(6)}, ${lon.toFixed(6)}</dd>${meta.GPSAltitude != null ? `<dt>${tr('Altitud', 'Altitude')}</dt><dd style="grid-column:span 2">${Math.round(meta.GPSAltitude as number)} m</dd>` : ''}<dt>${tr('Mapa', 'Map')}</dt><dd style="grid-column:span 2"><a href="https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}" target="_blank" rel="noopener noreferrer">OpenStreetMap ↗</a></dd>`;
+    renderMeta();
+    $('#ia-drop').hidden = true; $('#ia-work').hidden = false;
+  }
+  function renderMeta() {
+    const q = $<HTMLInputElement>('#ia-q').value.toLowerCase(), e = Object.entries(meta).filter(([k, v]) => v != null && v !== '' && (!q || k.toLowerCase().includes(q) || fmtVal(v).toLowerCase().includes(q)));
+    $('#ia-meta').innerHTML = e.length ? e.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(fmtVal(v)).slice(0, 400)}</dd>`).join('') : `<dd class="hint" style="font-family:inherit">${tr('Sin metadatos', 'No metadata')}</dd>`;
+  }
+  $('#ia-q').addEventListener('input', renderMeta);
+  imageInput($('#ia-drop'), $<HTMLInputElement>('#ia-file'), ([f]) => load(f));
+  $('#ia-json').addEventListener('click', () => download(JSON.stringify({ ...info, metadata: meta }, (_, v) => (ArrayBuffer.isView(v) ? `[${(v as Uint8Array).length} bytes]` : v), 2), 'image-info.json', 'application/json'));
+</script>

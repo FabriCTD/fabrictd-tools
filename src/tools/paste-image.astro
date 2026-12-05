@@ -1,0 +1,42 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="pi-drop" tabindex="0" role="button">
+    <strong>{L('Pegá con Ctrl + V (⌘ + V en Mac)', 'Paste with Ctrl + V (⌘ + V on Mac)')}</strong>
+    <span class="hint">{L('Una captura, una imagen copiada de la web o de otra app. También podés soltarla o elegirla.', 'A screenshot, an image copied from the web or another app. You can also drop or pick one.')}</span>
+    <span class="row" style="justify-content:center;margin-top:8px"><button class="btn sm" type="button" id="pi-read">{L('Leer portapapeles', 'Read clipboard')}</button></span>
+  </div>
+  <input type="file" id="pi-file" accept="image/*" hidden />
+  <div class="stack" id="pi-work" hidden>
+    <div class="stagebox checker"><canvas id="pi-c"></canvas></div>
+    <p class="hint mono" id="pi-info"></p>
+    <ExportBar lang={lang} id="pi-x" formats={['png', 'jpeg', 'webp', 'avif', 'gif', 'bmp']} />
+    <div class="row"><button class="btn ghost sm" type="button" id="pi-new">{L('Pegar otra', 'Paste another')}</button></div>
+  </div>
+</div>
+<script>
+  import { $, tr, toast } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport } from '../lib/img';
+  let src: HTMLCanvasElement | null = null, n = 0;
+  async function show(b: Blob) {
+    src = await loadCanvas(b); n++;
+    const c = $<HTMLCanvasElement>('#pi-c'); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0);
+    $('#pi-info').textContent = `${src.width} × ${src.height} px · ${b.type || 'image'}`;
+    $('#pi-drop').hidden = true; $('#pi-work').hidden = false;
+  }
+  imageInput($('#pi-drop'), $<HTMLInputElement>('#pi-file'), ([f]) => show(f));
+  $('#pi-read').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      for (const item of await navigator.clipboard.read()) { const t = item.types.find((x) => x.startsWith('image/')); if (t) return show(await item.getType(t)); }
+      toast(tr('No hay ninguna imagen en el portapapeles', 'No image in the clipboard'));
+    } catch { toast(tr('El navegador no dio permiso; probá con Ctrl + V', 'The browser denied access; try Ctrl + V')); }
+  });
+  $('#pi-new').addEventListener('click', () => { $('#pi-drop').hidden = false; $('#pi-work').hidden = true; });
+  wireExport($('#pi-x'), () => src, () => `captura-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}`);
+</script>

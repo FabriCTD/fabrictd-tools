@@ -1,0 +1,74 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="ex-drop" tabindex="0" role="button"><strong>{L('Soltá tus fotos', 'Drop your photos')}</strong><span class="hint">{L('JPG, PNG y WebP se limpian sin recomprimir: la imagen queda idéntica, píxel por píxel.', 'JPG, PNG and WebP are cleaned without re-encoding: the image stays identical, pixel for pixel.')}</span></div>
+  <input type="file" id="ex-file" accept="image/*,.heic,.heif" multiple hidden />
+  <div class="row">
+    <label class="check"><input type="checkbox" id="ex-or" checked />{L('Conservar la orientación (si no, puede quedar girada)', 'Keep orientation (otherwise it may end up rotated)')}</label>
+    <label class="check"><input type="checkbox" id="ex-icc" checked />{L('Conservar el perfil de color', 'Keep colour profile')}</label>
+  </div>
+  <div class="stack" id="ex-list"></div>
+  <div class="row" id="ex-bar" hidden><span class="hint" id="ex-sum"></span><span class="spacer"></span><button class="btn" type="button" id="ex-clear">{L('Vaciar', 'Clear')}</button><button class="btn primary" type="button" id="ex-all">{L('Descargar todo (.zip)', 'Download all (.zip)')}</button></div>
+</div>
+<style is:global>
+  #ex-list .card { display: grid; grid-template-columns: 72px 1fr auto; gap: 14px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  #ex-list .card img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--sunk); }
+  #ex-list .card h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; word-break: break-all; }
+  #ex-list .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  #ex-list .tags span { font: 11.5px var(--mono); padding: 2px 7px; border-radius: 99px; background: var(--sunk); color: var(--ink-2); }
+  #ex-list .tags span.warn { background: color-mix(in oklab, #e5484d 15%, transparent); color: #e5484d; }
+  #ex-list .card dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 0; font-size: 12.5px; } #ex-list .card dt { color: var(--ink-3); } #ex-list .card dd { margin: 0; font-family: var(--mono); }
+</style>
+<script>
+  import { $, tr, fmtBytes, download } from '../lib/ui';
+  import { imageInput, loadCanvas, canvasBlob } from '../lib/img';
+  import { strip } from '../lib/strip';
+  import exifr from 'exifr';
+  import { zipSync } from 'fflate';
+  type Out = { name: string; blob: Blob };
+  const outs: Out[] = [];
+  const opts = () => ({ keepIcc: $<HTMLInputElement>('#ex-icc').checked, keepOrientation: $<HTMLInputElement>('#ex-or').checked });
+  const esc = (s: unknown) => String(s).replace(/[&<>]/g, (c) => `&${({ '&': 'amp', '<': 'lt', '>': 'gt' } as any)[c]};`);
+  async function one(f: File) {
+    const card = document.createElement('div'); card.className = 'card'; $('#ex-list').append(card);
+    card.innerHTML = `<img alt=""><div><h3>${esc(f.name)}</h3><span class="hint">${tr('Leyendo…', 'Reading…')}</span></div><div></div>`;
+    let meta: any = null; try { meta = await exifr.parse(f, { tiff: true, exif: true, gps: true, xmp: true, iptc: true, icc: false, mergeOutput: true }); } catch {}
+    const buf = new Uint8Array(await f.arrayBuffer()); let res = null; try { res = strip(buf, opts()); } catch {}
+    let blob: Blob, lossless = true, removed: string[];
+    if (res) { blob = new Blob([res.data as BlobPart], { type: f.type }); removed = res.removed; }
+    else { // HEIC, AVIF, GIF, TIFF…: re-encode through a canvas (drops everything)
+      const c = await loadCanvas(f); const isPng = /png|gif/.test(f.type); blob = await canvasBlob(c, isPng ? 'png' : 'jpeg', 95); lossless = false; removed = [tr('todo', 'everything')];
+    }
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg', name = f.name.replace(/\.[^.]+$/, '') + `-${tr('limpia', 'clean')}.${ext}`;
+    outs.push({ name, blob });
+    const rows: [string, unknown][] = [];
+    if (meta) {
+      if (meta.latitude != null) rows.push(['GPS', `${meta.latitude.toFixed(5)}, ${meta.longitude.toFixed(5)}`]);
+      if (meta.Make || meta.Model) rows.push([tr('Cámara', 'Camera'), [meta.Make, meta.Model].filter(Boolean).join(' ')]);
+      if (meta.LensModel) rows.push([tr('Lente', 'Lens'), meta.LensModel]);
+      const d = meta.DateTimeOriginal || meta.CreateDate; if (d) rows.push([tr('Fecha', 'Date'), d instanceof Date ? d.toLocaleString() : d]);
+      if (meta.Software) rows.push(['Software', meta.Software]);
+      if (meta.Artist || meta.Copyright || meta.creator) rows.push([tr('Autor', 'Author'), meta.Artist || meta.Copyright || meta.creator]);
+      if (meta.SerialNumber || meta.BodySerialNumber) rows.push([tr('N.º de serie', 'Serial no.'), meta.SerialNumber || meta.BodySerialNumber]);
+    }
+    const tags = removed.length ? removed.map((r) => `<span class="${r === 'EXIF' && meta?.latitude != null ? 'warn' : ''}">${esc(r)}</span>`).join('') : `<span>${tr('No tenía metadatos', 'No metadata found')}</span>`;
+    card.querySelector('img')!.src = URL.createObjectURL(blob);
+    card.children[1].innerHTML = `<h3>${esc(f.name)}</h3><span class="hint">${fmtBytes(f.size)} → ${fmtBytes(blob.size)} · ${lossless ? tr('sin pérdida', 'lossless') : tr('recodificada', 're-encoded')}</span>
+      ${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}<div class="tags">${tags}</div>`;
+    const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = tr('Descargar', 'Download'); b.onclick = () => download(blob, name); card.children[2].append(b);
+  }
+  imageInput($('#ex-drop'), $<HTMLInputElement>('#ex-file'), async (fs) => {
+    $('#ex-bar').hidden = false; for (const f of fs) await one(f);
+    $('#ex-sum').textContent = tr(`${outs.length} imagen${outs.length > 1 ? 'es' : ''} limpia${outs.length > 1 ? 's' : ''}`, `${outs.length} image${outs.length > 1 ? 's' : ''} cleaned`);
+  });
+  $('#ex-clear').addEventListener('click', () => { outs.length = 0; $('#ex-list').innerHTML = ''; $('#ex-bar').hidden = true; });
+  $('#ex-all').addEventListener('click', async () => {
+    if (outs.length === 1) return download(outs[0].blob, outs[0].name);
+    const files: Record<string, Uint8Array> = {}; for (const o of outs) files[o.name] = new Uint8Array(await o.blob.arrayBuffer());
+    download(new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' }), tr('fotos-sin-metadatos.zip', 'photos-no-metadata.zip'));
+  });
+</script>

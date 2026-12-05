@@ -1,0 +1,96 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+const sliders: [string, string, string, number, number][] = [
+  ['exp', 'Exposición', 'Exposure', -100, 100], ['con', 'Contraste', 'Contrast', -100, 100], ['hi', 'Luces', 'Highlights', -100, 100], ['sh', 'Sombras', 'Shadows', -100, 100],
+  ['sat', 'Saturación', 'Saturation', -100, 100], ['vib', 'Intensidad', 'Vibrance', -100, 100], ['tmp', 'Temperatura', 'Temperature', -100, 100], ['tin', 'Tinte', 'Tint', -100, 100],
+  ['hue', 'Tono', 'Hue', -180, 180], ['fad', 'Desvanecer', 'Fade', 0, 100], ['vig', 'Viñeta', 'Vignette', 0, 100], ['shp', 'Nitidez', 'Sharpen', 0, 100],
+  ['blr', 'Desenfoque', 'Blur', 0, 40], ['grn', 'Grano', 'Grain', 0, 100],
+];
+const presets: [string, string, string][] = [['none', 'Original', 'Original'], ['bw', 'B/N', 'B/W'], ['noir', 'Noir', 'Noir'], ['vintage', 'Vintage', 'Vintage'], ['warm', 'Cálido', 'Warm'], ['cool', 'Frío', 'Cool'], ['fade', 'Mate', 'Matte'], ['punch', 'Vívido', 'Vivid'], ['film', 'Película', 'Film'], ['dream', 'Soñado', 'Dreamy']];
+---
+<div class="tool">
+  <div class="drop tall" id="fl-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen', 'Drop an image')}</strong><span class="hint">{L('Ajustes como en una app de fotos, sin subir nada', 'Photo-app style adjustments, nothing uploaded')}</span></div>
+  <input type="file" id="fl-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="fl-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="fl-c"></canvas></div>
+      <div class="pres" id="fl-pres">{presets.map(([v, a, b], i) => <button type="button" data-p={v} aria-pressed={i === 0 ? 'true' : 'false'}><canvas width="76" height="76"></canvas><span>{lang === 'es' ? a : b}</span></button>)}</div>
+      <div class="row"><button class="btn" type="button" id="fl-hold">{L('Mantener para ver el original', 'Hold to see the original')}</button><button class="btn ghost" type="button" id="fl-reset">{L('Restablecer', 'Reset')}</button></div>
+      <ExportBar lang={lang} id="fl-x" formats={['jpeg', 'png', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      {sliders.map(([id, a, b, min, max]) => <label><span class="label-row">{lang === 'es' ? a : b}<b class="mono" data-v={id}>0</b></span><input type="range" id={'fl-' + id} min={min} max={max} value="0" data-k={id} /></label>)}
+    </aside>
+  </div>
+</div>
+<style>
+  .pres { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .pres button { flex: none; display: grid; gap: 4px; padding: 4px; border: 1px solid transparent; border-radius: 10px; background: none; cursor: pointer; font-size: 12px; color: var(--ink-2); }
+  .pres button[aria-pressed='true'] { border-color: var(--accent); color: var(--ink); }
+  .pres canvas { width: 76px; height: 76px; border-radius: 7px; display: block; }
+  aside label { gap: 2px; }
+</style>
+<script>
+  import { $, $$ } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  import { blur, rng, gauss, clamp255 } from '../lib/fx';
+  type S = Record<string, number>;
+  const PRE: Record<string, S> = {
+    none: {}, bw: { sat: -100, con: 10 }, noir: { sat: -100, con: 45, sh: -20, vig: 50, grn: 25 }, vintage: { sat: -25, tmp: 30, fad: 45, vig: 35, con: -10, grn: 20 },
+    warm: { tmp: 35, vib: 15, exp: 5 }, cool: { tmp: -35, tin: -5, con: 5 }, fade: { fad: 60, con: -20, sat: -15 }, punch: { con: 25, vib: 45, sat: 10, shp: 30 },
+    film: { con: 15, fad: 25, tmp: 10, tin: 6, grn: 35, sat: -10, hi: -20 }, dream: { exp: 10, blr: 2, fad: 30, sat: -10, hi: -30, tmp: 10 },
+  };
+  let file: File | null = null, full: HTMLCanvasElement | null = null, small: HTMLCanvasElement | null = null, timer = 0;
+  const inputs = $$<HTMLInputElement>('[data-k]');
+  const state = (): S => Object.fromEntries(inputs.map((i) => [i.dataset.k!, +i.value]));
+  function apply(srcC: HTMLCanvasElement, s: S): HTMLCanvasElement {
+    const W = srcC.width, H = srcC.height, out = newCanvas(W, H), x = out.getContext('2d', { willReadFrequently: true })!;
+    x.drawImage(srcC, 0, 0); const img = x.getImageData(0, 0, W, H), d = img.data, k = Math.max(W, H) / 1000;
+    if (s.blr) blur(img, s.blr * k);
+    let soft: Uint8ClampedArray | null = null; if (s.shp) { const c = new ImageData(new Uint8ClampedArray(d), W, H); blur(c, 1.5 * k + .5); soft = c.data; }
+    const ex = 2 ** ((s.exp || 0) / 50), ct = (s.con || 0) / 100, cf = ct > 0 ? 1 + ct * 1.5 : 1 + ct, sat = 1 + (s.sat || 0) / 100, vib = (s.vib || 0) / 100;
+    const tmp = (s.tmp || 0) / 100 * 30, tin = (s.tin || 0) / 100 * 25, hi = (s.hi || 0) / 100, sh = (s.sh || 0) / 100, fad = (s.fad || 0) / 100, vig = (s.vig || 0) / 100, shp = (s.shp || 0) / 100 * 2, grn = (s.grn || 0) / 100 * 40;
+    const hr = ((s.hue || 0) * Math.PI) / 180, cosA = Math.cos(hr), sinA = Math.sin(hr);
+    // hue rotation matrix (luminance-preserving)
+    const m = [.213 + cosA * .787 - sinA * .213, .715 - cosA * .715 - sinA * .715, .072 - cosA * .072 + sinA * .928, .213 - cosA * .213 + sinA * .143, .715 + cosA * .285 + sinA * .140, .072 - cosA * .072 - sinA * .283, .213 - cosA * .213 - sinA * .787, .715 - cosA * .715 + sinA * .715, .072 + cosA * .928 + sinA * .072];
+    const R = rng(7), cx = W / 2, cy = H / 2, md = Math.hypot(cx, cy);
+    for (let y = 0, i = 0; y < H; y++) for (let xx = 0; xx < W; xx++, i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (soft) { r += (r - soft[i]) * shp; g += (g - soft[i + 1]) * shp; b += (b - soft[i + 2]) * shp; }
+      r *= ex; g *= ex; b *= ex;
+      r += tmp; b -= tmp; g -= tin; r += tin * .4; b += tin * .4;
+      if (hr) { const r0 = r, g0 = g, b0 = b; r = m[0] * r0 + m[1] * g0 + m[2] * b0; g = m[3] * r0 + m[4] * g0 + m[5] * b0; b = m[6] * r0 + m[7] * g0 + m[8] * b0; }
+      let l = (.2126 * r + .7152 * g + .0722 * b) / 255;
+      if (hi || sh) { const lh = Math.max(0, l - .5) * 2, ls = Math.max(0, .5 - l) * 2, adj = hi * lh * lh * 60 + sh * ls * ls * 60; r += adj; g += adj; b += adj; l = (.2126 * r + .7152 * g + .0722 * b) / 255; }
+      if (ct) { r = (r - 128) * cf + 128; g = (g - 128) * cf + 128; b = (b - 128) * cf + 128; }
+      if (sat !== 1 || vib) {
+        const L = .2126 * r + .7152 * g + .0722 * b, mx = Math.max(r, g, b), mn = Math.min(r, g, b), cs = mx ? (mx - mn) / mx : 0;
+        const f = sat * (1 + vib * (1 - cs) * (vib > 0 ? 1.2 : 1)); r = L + (r - L) * f; g = L + (g - L) * f; b = L + (b - L) * f;
+      }
+      if (fad) { const lift = fad * 45, k2 = 1 - fad * .22; r = lift + r * k2; g = lift + g * k2; b = lift + b * k2; }
+      if (vig) { const dd = Math.hypot(xx - cx, y - cy) / md, v = 1 - vig * Math.max(0, (dd - .35) / .65) ** 1.6 * .85; r *= v; g *= v; b *= v; }
+      if (grn) { const nz = gauss(R) * grn; r += nz; g += nz; b += nz; }
+      d[i] = clamp255(r); d[i + 1] = clamp255(g); d[i + 2] = clamp255(b);
+    }
+    x.putImageData(img, 0, 0); return out;
+  }
+  const show = (c: HTMLCanvasElement) => { const v = $<HTMLCanvasElement>('#fl-c'); v.width = c.width; v.height = c.height; v.getContext('2d')!.drawImage(c, 0, 0); };
+  function run() { inputs.forEach((i) => ($(`[data-v="${i.dataset.k}"]`).textContent = i.value)); if (small) show(apply(small, state())); }
+  inputs.forEach((i) => i.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(run, 16); }));
+  const setS = (s: S) => { inputs.forEach((i) => (i.value = String(s[i.dataset.k!] ?? 0))); run(); };
+  $$<HTMLButtonElement>('#fl-pres button').forEach((b) => b.addEventListener('click', () => { $$('#fl-pres button').forEach((y) => y.setAttribute('aria-pressed', String(y === b))); setS(PRE[b.dataset.p!]); }));
+  $('#fl-reset').addEventListener('click', () => (document.querySelector('[data-p=none]') as HTMLElement).click());
+  const hold = $('#fl-hold');
+  hold.addEventListener('pointerdown', () => small && show(small)); ['pointerup', 'pointerleave'].forEach((e) => hold.addEventListener(e, run));
+  imageInput($('#fl-drop'), $<HTMLInputElement>('#fl-file'), async ([f]) => {
+    file = f; full = await loadCanvas(f); const k = Math.min(1, 1100 / Math.max(full.width, full.height)); small = newCanvas(full.width * k, full.height * k); small.getContext('2d')!.drawImage(full, 0, 0, small.width, small.height);
+    const th = newCanvas(76, 76), s = Math.min(small.width, small.height); th.getContext('2d')!.drawImage(small, (small.width - s) / 2, (small.height - s) / 2, s, s, 0, 0, 76, 76);
+    $$<HTMLButtonElement>('#fl-pres button').forEach((b) => b.querySelector('canvas')!.getContext('2d')!.drawImage(apply(th, PRE[b.dataset.p!]), 0, 0));
+    $('#fl-drop').hidden = true; $('#fl-work').hidden = false; run();
+  });
+  wireExport($('#fl-x'), () => (full ? apply(full, state()) : null), () => baseName(file) + '-edit');
+</script>

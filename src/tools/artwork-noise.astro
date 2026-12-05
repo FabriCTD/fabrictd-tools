@@ -1,0 +1,88 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="seg" id="an-src"><button type="button" data-value="img" aria-pressed="true">{L('Sobre una imagen', 'On an image')}</button><button type="button" data-value="tex" aria-pressed="false">{L('Solo textura', 'Texture only')}</button></div>
+  <div class="drop tall" id="an-drop" tabindex="0" role="button"><strong>{L('Soltá una ilustración', 'Drop an illustration')}</strong><span class="hint">{L('Grano tipo risografía o película para que lo digital se vea menos plano', 'Riso or film-style grain so digital art looks less flat')}</span></div>
+  <input type="file" id="an-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="an-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="an-c"></canvas></div>
+      <div class="row"><button class="btn" type="button" id="an-zoom">{L('Ver al 100 %', 'View at 100%')}</button><button class="btn ghost" type="button" id="an-seed">{L('Otra semilla', 'New seed')}</button></div>
+      <ExportBar lang={lang} id="an-x" formats={['png', 'jpeg', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      <div class="row nowrap" id="an-size" hidden><label>{L('Ancho', 'Width')}<input type="number" id="an-w" value="1024" min="16" max="6000" /></label><label>{L('Alto', 'Height')}<input type="number" id="an-h" value="1024" min="16" max="6000" /></label></div>
+      <label id="an-basew" hidden>{L('Color base', 'Base colour')}<span class="row"><input type="color" id="an-base" value="#808080" /><label class="check"><input type="checkbox" id="an-tr" checked />{L('Transparente', 'Transparent')}</label></span></label>
+      <label>{L('Tipo', 'Type')}<select id="an-t"><option value="mono">{L('Grano monocromo', 'Mono grain')}</option><option value="color">{L('Grano de color', 'Colour grain')}</option><option value="riso">{L('Risografía (puntos)', 'Riso (dots)')}</option><option value="paper">{L('Papel', 'Paper')}</option><option value="salt">{L('Sal y pimienta', 'Salt & pepper')}</option></select></label>
+      <label><span class="label-row">{L('Intensidad', 'Amount')}<b class="mono" id="an-av"></b></span><input type="range" id="an-a" min="0" max="100" value="30" /></label>
+      <label><span class="label-row">{L('Tamaño del grano', 'Grain size')}<b class="mono" id="an-sv"></b></span><input type="range" id="an-s" min="1" max="8" step="0.5" value="1" /></label>
+      <label>{L('Fusión', 'Blend')}<select id="an-b"><option value="overlay">Overlay</option><option value="soft-light">Soft light</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="normal">Normal</option></select></label>
+      <label class="check"><input type="checkbox" id="an-mid" checked />{L('Más grano en los medios tonos', 'More grain in midtones')}</label>
+      <label class="check"><input type="checkbox" id="an-keep" checked />{L('Respetar transparencia', 'Respect transparency')}</label>
+    </aside>
+  </div>
+</div>
+<style>.nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; } .z canvas { max-width: none !important; max-height: none !important; } .z { overflow: auto; max-height: 70vh; }</style>
+<script>
+  import { $, $$, seg, persist } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  import { blur, rng, gauss } from '../lib/fx';
+  let file: File | null = null, src: HTMLCanvasElement | null = null, seed = 1, timer = 0, preview: HTMLCanvasElement | null = null;
+  const v = (s: string) => $<HTMLInputElement>(s).value, on = (s: string) => $<HTMLInputElement>(s).checked;
+  persist('noise', $$<HTMLInputElement>('aside input, aside select'));
+  const mode = seg($('#an-src'), (m) => { const tex = m === 'tex'; $('#an-drop').hidden = tex || !!src; $('#an-work').hidden = !tex && !src; $('#an-size').hidden = !tex; $('#an-basew').hidden = !tex; $('#an-keep').parentElement!.hidden = tex; go(); });
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', go));
+  function go() { $('#an-av').textContent = v('#an-a') + '%'; $('#an-sv').textContent = v('#an-s') + ' px'; clearTimeout(timer); timer = window.setTimeout(draw, 40); }
+  function noiseLayer(W: number, H: number) {
+    const sz = +v('#an-s'), w = Math.ceil(W / sz), h = Math.ceil(H / sz), t = v('#an-t'), R = rng(seed);
+    const c = newCanvas(w, h), x = c.getContext('2d')!, img = x.createImageData(w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let r = 0, g = 0, b = 0;
+      if (t === 'mono') r = g = b = 128 + gauss(R) * 127;
+      else if (t === 'color') { r = 128 + gauss(R) * 127; g = 128 + gauss(R) * 127; b = 128 + gauss(R) * 127; }
+      else if (t === 'salt') { const q = R(); r = g = b = q < .04 ? 0 : q > .96 ? 255 : 128; }
+      else r = g = b = 128 + gauss(R) * 127;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+    }
+    if (t === 'paper') { const lo = new ImageData(new Uint8ClampedArray(d), w, h); blur(lo, 6); for (let i = 0; i < d.length; i += 4) { const f = (lo.data[i] - 128) * 3 + (d[i] - 128) * .35; d[i] = d[i + 1] = d[i + 2] = 128 + f; } }
+    if (t === 'riso') { const b2 = new ImageData(new Uint8ClampedArray(d), w, h); blur(b2, 1.2); for (let i = 0; i < d.length; i += 4) { const q = b2.data[i] > 134 ? 255 : b2.data[i] < 122 ? 0 : 128; d[i] = d[i + 1] = d[i + 2] = q; } }
+    x.putImageData(img, 0, 0);
+    if (sz === 1) return c;
+    const big = newCanvas(W, H), bx = big.getContext('2d')!; bx.imageSmoothingEnabled = sz > 2; bx.drawImage(c, 0, 0, W, H); return big;
+  }
+  function render(): HTMLCanvasElement | null {
+    const tex = mode.get() === 'tex';
+    if (!tex && !src) return null;
+    const W = tex ? Math.max(16, +v('#an-w')) : src!.width, H = tex ? Math.max(16, +v('#an-h')) : src!.height, a = +v('#an-a') / 100;
+    const out = newCanvas(W, H), x = out.getContext('2d', { willReadFrequently: true })!, n = noiseLayer(W, H);
+    if (tex) {
+      if (on('#an-tr')) { // transparent texture: encode noise as alpha over black/white
+        const nd = n.getContext('2d')!.getImageData(0, 0, W, H), d = nd.data;
+        for (let i = 0; i < d.length; i += 4) { const k = d[i] - 128; d[i + 3] = Math.min(255, Math.abs(k) * 2 * a); d[i] = d[i + 1] = d[i + 2] = k > 0 ? 255 : 0; }
+        x.putImageData(nd, 0, 0); return out;
+      }
+      x.fillStyle = v('#an-base'); x.fillRect(0, 0, W, H);
+    } else x.drawImage(src!, 0, 0);
+    const base = x.getImageData(0, 0, W, H);
+    x.globalCompositeOperation = v('#an-b') as GlobalCompositeOperation; x.globalAlpha = a; x.drawImage(n, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    if (!tex && (on('#an-mid') || on('#an-keep'))) {
+      const res = x.getImageData(0, 0, W, H), r = res.data, b = base.data;
+      for (let i = 0; i < r.length; i += 4) {
+        if (on('#an-mid')) { const l = (b[i] * .3 + b[i + 1] * .59 + b[i + 2] * .11) / 255, w = 1 - Math.abs(l - .5) * 1.4; for (let c = 0; c < 3; c++) r[i + c] = b[i + c] + (r[i + c] - b[i + c]) * Math.max(.15, w); }
+        if (on('#an-keep')) r[i + 3] = b[i + 3];
+      }
+      x.putImageData(res, 0, 0);
+    }
+    return out;
+  }
+  function draw() { const o = render(); if (!o) return; preview = o; const c = $<HTMLCanvasElement>('#an-c'); c.width = o.width; c.height = o.height; c.getContext('2d')!.drawImage(o, 0, 0); }
+  $('#an-seed').addEventListener('click', () => { seed = (Math.random() * 1e9) | 0; draw(); });
+  $('#an-zoom').addEventListener('click', () => $('#an-c').parentElement!.classList.toggle('z'));
+  imageInput($('#an-drop'), $<HTMLInputElement>('#an-file'), async ([f]) => { file = f; src = await loadCanvas(f, 5000); mode.set('img'); });
+  wireExport($('#an-x'), () => preview, () => (mode.get() === 'tex' ? `noise-${v('#an-w')}x${v('#an-h')}` : baseName(file) + '-grain'));
+</script>

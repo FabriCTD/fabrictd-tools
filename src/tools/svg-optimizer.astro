@@ -1,0 +1,93 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="so-drop" tabindex="0" role="button"><strong>{L('Soltá archivos SVG o pegá el código', 'Drop SVG files or paste the code')}</strong> <span class="hint">{L('Usa SVGO, el mismo optimizador que usan Figma y casi todos los build tools.', 'Uses SVGO, the same optimiser behind most build tools.')}</span></div>
+  <input type="file" id="so-file" accept=".svg,image/svg+xml" multiple hidden />
+  <div class="split2">
+    <div class="stack">
+      <div class="grid2">
+        <figure class="fig"><figcaption id="so-a">{L('Original', 'Original')}</figcaption><div class="stagebox checker pv" id="so-pa"></div></figure>
+        <figure class="fig"><figcaption id="so-b">{L('Optimizado', 'Optimised')}</figcaption><div class="stagebox checker pv" id="so-pb"></div></figure>
+      </div>
+      <textarea id="so-in" class="mono" rows="8" spellcheck="false" placeholder="<svg …>"></textarea>
+      <div class="row"><span class="hint" id="so-stat"></span><span class="spacer"></span><button class="btn" type="button" data-copy="#so-out">{L('Copiar', 'Copy')}</button><button class="btn primary" type="button" id="so-dl">{L('Descargar', 'Download')}</button></div>
+      <textarea id="so-out" class="mono" rows="8" readonly></textarea>
+      <div class="stack" id="so-batch" hidden></div>
+    </div>
+    <aside class="panel stack">
+      <label><span class="label-row">{L('Precisión decimal', 'Decimal precision')}<b class="mono" id="so-pv"></b></span><input type="range" id="so-p" min="0" max="6" value="3" /></label>
+      <label class="check"><input type="checkbox" id="so-multi" checked />{L('Varias pasadas', 'Multiple passes')}</label>
+      <label class="check"><input type="checkbox" id="so-pretty" />{L('Formatear (legible)', 'Pretty print')}</label>
+      <label class="check"><input type="checkbox" id="so-vb" checked />{L('Conservar viewBox (escalable)', 'Keep viewBox (scalable)')}</label>
+      <label class="check"><input type="checkbox" id="so-ids" checked />{L('Acortar IDs', 'Shorten IDs')}</label>
+      <label class="check"><input type="checkbox" id="so-title" />{L('Conservar <title> y <desc> (accesibilidad)', 'Keep <title> and <desc> (accessibility)')}</label>
+      <label class="check"><input type="checkbox" id="so-dim" />{L('Quitar width/height', 'Remove width/height')}</label>
+      <label class="check"><input type="checkbox" id="so-cur" />{L('Colores a currentColor', 'Colours to currentColor')}</label>
+      <label class="check"><input type="checkbox" id="so-paths" checked />{L('Unir paths', 'Merge paths')}</label>
+    </aside>
+  </div>
+</div>
+<style>
+  .fig { margin: 0; display: grid; gap: 6px; } .fig figcaption { font: 12px var(--mono); color: var(--ink-3); }
+  .pv { height: 220px; display: grid; place-items: center; padding: 12px; } .pv :global(img) { max-width: 100%; max-height: 196px; }
+  textarea { resize: vertical; font-size: 12px; }
+  #so-batch :global(.bi) { display: flex; gap: 10px; align-items: center; font-size: 13px; } #so-batch :global(.bi b) { font-family: var(--mono); font-weight: 500; }
+</style>
+<script>
+  import { $, $$, tr, fmtBytes, download, persist, wireCopy } from '../lib/ui';
+  import { dropzone } from '../lib/ui';
+  import { optimize } from 'svgo/browser';
+  import { zipSync, strToU8 } from 'fflate';
+  let name = 'imagen.svg';
+  const inp = $<HTMLTextAreaElement>('#so-in'), out = $<HTMLTextAreaElement>('#so-out');
+  const chk = (s: string) => $<HTMLInputElement>(s).checked;
+  persist('svgo', $$<HTMLInputElement>('aside input'));
+  wireCopy();
+  function opt(src: string) {
+    const ov: Record<string, unknown> = {};
+    if (!chk('#so-ids')) ov.cleanupIds = false;
+    if (!chk('#so-paths')) ov.mergePaths = false;
+    if (chk('#so-title')) ov.removeDesc = false;
+    if (chk('#so-cur')) ov.convertColors = { currentColor: true };
+    const plugins: any[] = [{ name: 'preset-default', params: { overrides: ov } }];
+    if (!chk('#so-title')) plugins.push('removeTitle');
+    if (!chk('#so-vb')) plugins.push('removeViewBox');
+    if (chk('#so-dim')) plugins.push('removeDimensions');
+    plugins.push('removeXlink');
+    const p = +$<HTMLInputElement>('#so-p').value;
+    return optimize(src, { multipass: chk('#so-multi'), floatPrecision: p, js2svg: { pretty: chk('#so-pretty'), indent: 2 }, plugins }).data;
+  }
+  const preview = (el: HTMLElement, s: string) => { el.innerHTML = ''; const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); el.append(i); };
+  let timer = 0;
+  function run() {
+    $('#so-pv').textContent = $<HTMLInputElement>('#so-p').value;
+    const s = inp.value.trim(); if (!s) { out.value = ''; $('#so-stat').textContent = ''; return; }
+    try {
+      const r = opt(s); out.value = r; preview($('#so-pa'), s); preview($('#so-pb'), r);
+      const a = new Blob([s]).size, b = new Blob([r]).size;
+      $('#so-a').textContent = `${tr('Original', 'Original')} · ${fmtBytes(a)}`; $('#so-b').textContent = `${tr('Optimizado', 'Optimised')} · ${fmtBytes(b)}`;
+      $('#so-stat').textContent = `−${Math.max(0, Math.round((1 - b / a) * 100))}% · ${tr('gzip estimado', 'est. gzip')} ~${fmtBytes(Math.round(b * 0.38))}`;
+    } catch (e) { $('#so-stat').textContent = tr('SVG inválido: ', 'Invalid SVG: ') + (e as Error).message.split('\n')[0]; }
+  }
+  inp.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(run, 150); });
+  $$('aside input').forEach((i) => i.addEventListener('input', () => { run(); if (batch.length) renderBatch(); }));
+  let batch: { name: string; src: string }[] = [];
+  function renderBatch() {
+    const box = $('#so-batch'); box.hidden = batch.length < 2; if (batch.length < 2) return;
+    let ta = 0, tb = 0;
+    box.innerHTML = batch.map((f) => { const a = new Blob([f.src]).size; let b = a; try { b = new Blob([opt(f.src)]).size; } catch {} ta += a; tb += b; return `<div class="bi"><span style="flex:1">${f.name}</span><b>${fmtBytes(a)} → ${fmtBytes(b)}</b></div>`; }).join('')
+      + `<div class="row"><b>${tr('Total', 'Total')}: ${fmtBytes(ta)} → ${fmtBytes(tb)} (−${Math.round((1 - tb / ta) * 100)}%)</b><span class="spacer"></span><button class="btn primary" type="button" id="so-zip">${tr('Descargar todos (.zip)', 'Download all (.zip)')}</button></div>`;
+    $('#so-zip').onclick = () => { const z: Record<string, Uint8Array> = {}; for (const f of batch) { try { z[f.name] = strToU8(opt(f.src)); } catch {} } download(new Blob([zipSync(z)], { type: 'application/zip' }), 'svg-optimizados.zip'); };
+  }
+  dropzone($('#so-drop'), $<HTMLInputElement>('#so-file'), async (fs) => {
+    batch = await Promise.all(fs.filter((f) => /svg/.test(f.type) || /\.svg$/i.test(f.name)).map(async (f) => ({ name: f.name, src: await f.text() })));
+    if (!batch.length) return; name = batch[0].name; inp.value = batch[0].src; run(); renderBatch();
+  });
+  $('#so-dl').addEventListener('click', () => out.value && download(out.value, name.replace(/\.svg$/i, '') + '.min.svg', 'image/svg+xml'));
+  inp.value = `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Generator: Some Editor -->\n<svg xmlns="http://www.w3.org/2000/svg" width="120px" height="120px" viewBox="0 0 120 120" version="1.1">\n  <title>Ejemplo</title>\n  <g id="Layer_1" fill="none">\n    <circle cx="60.000000" cy="60.000000" r="50.0000" fill="#FF6600" stroke="#000000" stroke-width="0"/>\n    <path d="M 40.00 60.00 L 55.00 75.00 L 82.00 45.00" stroke="#FFFFFF" stroke-width="8.000" stroke-linecap="round" stroke-linejoin="round"/>\n  </g>\n</svg>`;
+  run();
+</script>

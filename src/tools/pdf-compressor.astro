@@ -1,0 +1,167 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="pc-drop" tabindex="0" role="button"><strong>{L('Soltá uno o varios PDF', 'Drop one or more PDFs')}</strong><span class="hint">{L('Recomprime las imágenes de adentro y limpia lo que sobra. El texto sigue siendo texto.', 'Re-compresses the images inside and cleans up the rest. Text stays text.')}</span></div>
+  <input type="file" id="pc-file" accept="application/pdf,.pdf" multiple hidden />
+  <div class="panel stack">
+    <div class="levels" id="pc-lvl">
+      <button type="button" data-v="light" aria-pressed="false"><b>{L('Suave', 'Light')}</b><span>{L('Casi sin diferencia visible', 'Barely visible difference')}</span></button>
+      <button type="button" data-v="balanced" aria-pressed="true"><b>{L('Equilibrada', 'Balanced')}</b><span>{L('Buena para mandar por mail', 'Good for email')}</span></button>
+      <button type="button" data-v="strong" aria-pressed="false"><b>{L('Fuerte', 'Strong')}</b><span>{L('Lo más liviano posible', 'As small as possible')}</span></button>
+      <button type="button" data-v="raster" aria-pressed="false"><b>{L('Escaneo', 'Scan')}</b><span>{L('Rasteriza cada página (pierde texto seleccionable)', 'Rasterises each page (loses selectable text)')}</span></button>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="pc-gray" /> {L('Pasar imágenes a escala de grises', 'Convert images to greyscale')}</label>
+      <label class="chk"><input type="checkbox" id="pc-meta" checked /> {L('Quitar metadatos', 'Remove metadata')}</label>
+    </div>
+  </div>
+  <div class="list" id="pc-list"></div>
+  <div class="row" id="pc-actions" hidden><span class="hint" id="pc-sum"></span><span class="spacer"></span><button class="btn" type="button" id="pc-redo">{L('Volver a comprimir', 'Compress again')}</button><button class="btn primary" type="button" id="pc-zip">{L('Descargar todo', 'Download all')}</button></div>
+</div>
+<style>
+  .levels { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .levels button { display: grid; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+  .levels button span { font-size: 12px; color: var(--ink-3); }
+  .levels button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 9%, var(--bg)); }
+  .chk { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+  .list { display: grid; gap: 8px; }
+  .list :global(.f) { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+  .list :global(.f b) { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .list :global(.f small) { font-size: 12px; color: var(--ink-3); }
+  .list :global(.f .pct) { font: 600 15px var(--mono); }
+  .list :global(.f .pct.good) { color: var(--good, #2f9e44); }
+  .list :global(.bar) { height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; } .list :global(.bar i) { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+</style>
+<script>
+  import { $, $$, tr, download, toast, fmtBytes } from '../lib/ui';
+  import { readFile, isPdf, stem, pdfBlob, loadLib, openPdf, renderPage } from '../lib/pdf';
+  import { canvasBlob } from '../lib/img';
+  import { zipSync, unzlibSync } from 'fflate';
+
+  type Job = { id: number; file: File; bytes: Uint8Array; out?: Uint8Array; note?: string; prog: number };
+  const jobs: Job[] = []; let uid = 0, level = 'balanced';
+  const P: Record<string, { max: number; q: number; dpi: number }> = { light: { max: 2600, q: 85, dpi: 0 }, balanced: { max: 1800, q: 72, dpi: 0 }, strong: { max: 1200, q: 55, dpi: 0 }, raster: { max: 0, q: 60, dpi: 130 } };
+
+  $('#pc-lvl').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]'); if (!b) return; level = b.dataset.v!; $$('#pc-lvl button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+
+  /** Undo PNG predictors (DecodeParms /Predictor >= 10): each row starts with a filter-type byte. */
+  function unpredict(d: Uint8Array, cols: number, bpp: number) {
+    const row = cols * bpp, rows = Math.floor(d.length / (row + 1)), out = new Uint8Array(rows * row);
+    let prev = new Uint8Array(row);
+    for (let r = 0; r < rows; r++) {
+      const i = r * (row + 1), ft = d[i], line = out.subarray(r * row, (r + 1) * row);
+      for (let x = 0; x < row; x++) {
+        const v = d[i + 1 + x], a = x >= bpp ? line[x - bpp] : 0, b = prev[x], c = x >= bpp ? prev[x - bpp] : 0;
+        let pr = 0;
+        if (ft === 1) pr = a; else if (ft === 2) pr = b; else if (ft === 3) pr = (a + b) >> 1;
+        else if (ft === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); pr = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+        line[x] = v + pr;
+      }
+      prev = line;
+    }
+    return out;
+  }
+
+  async function shrinkImages(bytes: Uint8Array, job: Job) {
+    const { PDFName, PDFRawStream, PDFNumber, PDFArray, PDFDict } = await import('pdf-lib');
+    const pdf = await loadLib(bytes), ctx = pdf.context, cfg = P[level], gray = $<HTMLInputElement>('#pc-gray').checked;
+    const items = ctx.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFRawStream && o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+    let done = 0, changed = 0;
+    for (const [ref, obj] of items) {
+      job.prog = done++ / items.length; paint();
+      const s = obj as InstanceType<typeof PDFRawStream>, d = s.dict;
+      const name = (k: string) => { const v = d.get(PDFName.of(k)); return v instanceof PDFName ? v.asString() : v instanceof PDFArray ? (v.get(0) as any)?.asString?.() : undefined; };
+      const num = (k: string) => (d.get(PDFName.of(k)) as InstanceType<typeof PDFNumber> | undefined)?.asNumber?.() ?? 0;
+      if (d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Mask')) instanceof PDFArray) continue;
+      const filter = name('Filter'), w = num('Width'), h = num('Height'), bpc = num('BitsPerComponent');
+      let cs = name('ColorSpace'); const csv = d.get(PDFName.of('ColorSpace'));
+      if (csv instanceof PDFArray && cs === '/ICCBased') { const icc = ctx.lookup(csv.get(1)) as any; const n = icc?.dict?.get(PDFName.of('N'))?.asNumber?.(); cs = n === 3 ? '/DeviceRGB' : n === 1 ? '/DeviceGray' : n === 4 ? '/DeviceCMYK' : cs; }
+      if (w * h < 40000 || (cs !== '/DeviceRGB' && cs !== '/DeviceGray')) continue; // tiny, CMYK, Indexed, Lab… left alone
+      const isSmask = items.some(([, o]) => (o as any).dict?.get(PDFName.of('SMask')) === ref);
+      if (isSmask) continue;
+      let bmp: ImageBitmap | null = null;
+      try {
+        if (filter === '/DCTDecode' && !(d.get(PDFName.of('Filter')) instanceof PDFArray && (d.get(PDFName.of('Filter')) as any).size() > 1)) bmp = await createImageBitmap(new Blob([s.contents as BlobPart], { type: 'image/jpeg' }));
+        else if (filter === '/FlateDecode' && bpc === 8) {
+          let raw = unzlibSync(s.contents); const parms = d.get(PDFName.of('DecodeParms')) as InstanceType<typeof PDFDict> | undefined, ch = cs === '/DeviceRGB' ? 3 : 1;
+          const pred = (parms?.get?.(PDFName.of('Predictor')) as any)?.asNumber?.() ?? 1; if (pred >= 10) raw = unpredict(raw, w, ch); else if (pred > 1) continue;
+          if (raw.length < w * h * ch) continue;
+          const id = new ImageData(w, h); for (let i = 0, j = 0; i < w * h; i++, j += ch) { id.data[i * 4] = raw[j]; id.data[i * 4 + 1] = raw[j + (ch === 3 ? 1 : 0)]; id.data[i * 4 + 2] = raw[j + (ch === 3 ? 2 : 0)]; id.data[i * 4 + 3] = 255; }
+          bmp = await createImageBitmap(id);
+        }
+      } catch { bmp = null; }
+      if (!bmp) continue;
+      const k = Math.min(1, cfg.max / Math.max(w, h)), nw = Math.max(1, Math.round(w * k)), nh = Math.max(1, Math.round(h * k));
+      const c = document.createElement('canvas'); c.width = nw; c.height = nh; const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high';
+      if (gray || cs === '/DeviceGray') x.filter = 'grayscale(1)';
+      x.drawImage(bmp, 0, 0, nw, nh); bmp.close();
+      const jpg = new Uint8Array(await (await canvasBlob(c, 'jpeg', cfg.q)).arrayBuffer());
+      if (jpg.length >= s.contents.length * .92) continue; // not worth it
+      const nd = ctx.obj({ Type: 'XObject', Subtype: 'Image', Width: nw, Height: nh, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode', Length: jpg.length });
+      const sm = d.get(PDFName.of('SMask')); if (sm) nd.set(PDFName.of('SMask'), sm);
+      const intent = d.get(PDFName.of('Intent')); if (intent) nd.set(PDFName.of('Intent'), intent);
+      ctx.assign(ref, PDFRawStream.of(nd, jpg)); changed++;
+    }
+    return { pdf, changed };
+  }
+
+  async function rasterize(bytes: Uint8Array, job: Job) {
+    const { PDFDocument } = await import('pdf-lib');
+    const src = await openPdf(bytes), out = await PDFDocument.create(), cfg = P.raster, gray = $<HTMLInputElement>('#pc-gray').checked;
+    for (let i = 1; i <= src.numPages; i++) {
+      job.prog = (i - 1) / src.numPages; paint();
+      const p = await src.getPage(i), v = p.getViewport({ scale: 1, rotation: p.rotate }), c = await renderPage(p, { scale: cfg.dpi / 72 });
+      if (gray) { const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; const x = g.getContext('2d')!; x.filter = 'grayscale(1)'; x.drawImage(c, 0, 0); c.getContext('2d')!.drawImage(g, 0, 0); }
+      const img = await out.embedJpg(new Uint8Array(await (await canvasBlob(c, 'jpeg', cfg.q)).arrayBuffer()));
+      out.addPage([v.width, v.height]).drawImage(img, { x: 0, y: 0, width: v.width, height: v.height });
+    }
+    src.destroy(); return { pdf: out, changed: src.numPages };
+  }
+
+  async function run(job: Job) {
+    job.out = undefined; job.note = tr('Comprimiendo…', 'Compressing…'); job.prog = 0; paint();
+    try {
+      const { pdf, changed } = level === 'raster' ? await rasterize(job.bytes, job) : await shrinkImages(job.bytes, job);
+      if ($<HTMLInputElement>('#pc-meta').checked) {
+        const { PDFName } = await import('pdf-lib');
+        pdf.catalog.delete(PDFName.of('Metadata')); pdf.context.trailerInfo.Info = pdf.context.register(pdf.context.obj({}));
+        pdf.catalog.delete(PDFName.of('PieceInfo'));
+        pdf.getPages().forEach((p) => { p.node.delete(PDFName.of('PieceInfo')); p.node.delete(PDFName.of('Thumb')); });
+      }
+      const out = await pdf.save({ useObjectStreams: true, addDefaultPage: false });
+      if (out.length >= job.bytes.length) { job.out = job.bytes; job.note = tr('Ya estaba optimizado: se mantiene el original', 'Already optimised: original kept'); }
+      else { job.out = out; job.note = level === 'raster' ? tr(`${changed} páginas rasterizadas`, `${changed} pages rasterised`) : tr(`${changed} imágenes recomprimidas`, `${changed} images re-compressed`); }
+    } catch (e: any) { job.note = e?.message || tr('No se pudo procesar', "Couldn't process"); }
+    job.prog = 1; paint();
+  }
+
+  function paint() {
+    $('#pc-list').innerHTML = jobs.map((j) => {
+      const pct = j.out ? Math.round((1 - j.out.length / j.bytes.length) * 100) : null;
+      return `<div class="f"><div><b>${j.file.name.replace(/</g, '&lt;')}</b><small>${fmtBytes(j.bytes.length)}${j.out ? ' → ' + fmtBytes(j.out.length) : ''} · ${j.note ?? ''}</small>${j.out ? '' : `<div class="bar"><i style="width:${Math.round(j.prog * 100)}%"></i></div>`}</div>
+        <span class="pct ${pct && pct > 0 ? 'good' : ''}">${pct === null ? '' : pct > 0 ? '−' + pct + '%' : '0%'}</span>
+        <button class="btn sm" type="button" data-dl="${j.id}" ${j.out ? '' : 'disabled'}>${tr('Descargar', 'Download')}</button></div>`;
+    }).join('');
+    const done = jobs.filter((j) => j.out), a = done.reduce((s, j) => s + j.bytes.length, 0), b = done.reduce((s, j) => s + j.out!.length, 0);
+    $('#pc-actions').hidden = !jobs.length; $<HTMLButtonElement>('#pc-zip').hidden = jobs.length < 2;
+    $('#pc-sum').textContent = done.length ? tr(`Total: ${fmtBytes(a)} → ${fmtBytes(b)} (−${Math.round((1 - b / a) * 100)} %)`, `Total: ${fmtBytes(a)} → ${fmtBytes(b)} (−${Math.round((1 - b / a) * 100)}%)`) : '';
+  }
+  $('#pc-list').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-dl]'); if (!b) return; const j = jobs.find((x) => x.id === +b.dataset.dl!); if (j?.out) download(pdfBlob(j.out), `${stem(j.file.name)}-${tr('comprimido', 'compressed')}.pdf`); });
+  $('#pc-zip').addEventListener('click', () => { const f: Record<string, Uint8Array> = {}; jobs.forEach((j) => j.out && (f[`${stem(j.file.name)}-${tr('comprimido', 'compressed')}.pdf`] = j.out)); download(new Blob([zipSync(f, { level: 0 }) as BlobPart], { type: 'application/zip' }), tr('pdf-comprimidos.zip', 'compressed-pdfs.zip')); });
+  $('#pc-redo').addEventListener('click', async () => { for (const j of jobs) await run(j); });
+
+  async function add(files: File[]) {
+    for (const f of files) { if (!isPdf(f)) { toast(tr(`${f.name} no es un PDF`, `${f.name} is not a PDF`)); continue; } jobs.push({ id: ++uid, file: f, bytes: await readFile(f), prog: 0 }); }
+    paint(); for (const j of jobs) if (!j.out && !j.note) await run(j);
+  }
+  const input = $<HTMLInputElement>('#pc-file'), zone = $('#pc-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.length) add([...input.files]); input.value = ''; });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); zone.classList.remove('over'); add([...e.dataTransfer.files]); } });
+</script>

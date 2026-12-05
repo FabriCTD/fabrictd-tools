@@ -1,0 +1,62 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel stack">
+    <div class="rx"><span>/</span><input type="text" id="r-pat" class="mono" value="(\w+)@(\w+)\.com" spellcheck="false" /><span>/</span><input type="text" id="r-flags" class="mono" value="g" style="width:70px" /></div>
+    <div class="row">{['g', 'i', 'm', 's', 'u', 'y'].map((f) => <button class="btn sm flag" type="button" data-f={f}>{f}</button>)}<span class="spacer"></span><span class="hint" id="r-count"></span></div>
+    <p class="err" id="r-err"></p>
+  </div>
+  <div class="grid2">
+    <label>{L('Texto de prueba', 'Test string')}<textarea id="r-txt" rows="10" spellcheck="false">contacto: fabri@ejemplo.com, ventas@tienda.com</textarea></label>
+    <div class="label">{L('Coincidencias', 'Matches')}<div class="out hl" id="r-hl"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="label">{L('Grupos', 'Groups')}<div class="out" id="r-groups" style="max-height:260px;overflow:auto"></div></div>
+    <div class="stack">
+      <label>{L('Reemplazar con', 'Replace with')}<input type="text" id="r-rep" class="mono" value="$1 [at] $2" /></label>
+      <div class="out" id="r-out"></div>
+    </div>
+  </div>
+  <details class="panel"><summary>{L('Referencia rápida', 'Cheat sheet')}</summary>
+    <div class="cheat mono">{[['.', L('cualquier carácter', 'any char')], ['\\d \\w \\s', L('dígito, palabra, espacio', 'digit, word, space')], ['[abc] [^abc]', L('conjunto, negado', 'set, negated')], ['* + ? {n,m}', L('repeticiones', 'quantifiers')], ['^ $ \\b', L('inicio, fin, borde', 'start, end, boundary')], ['(…) (?:…) (?<n>…)', L('grupo, sin captura, con nombre', 'group, non-capturing, named')], ['a|b', L('alternativa', 'alternation')], ['(?=…) (?!…)', L('lookahead', 'lookahead')]].map(([a, b]) => <div><b>{a}</b><span>{b}</span></div>)}</div>
+  </details>
+</div>
+<style>
+  .rx { display: flex; align-items: center; gap: 6px; font: 18px var(--mono); color: var(--ink-3); }
+  .rx input { font-size: 15px; }
+  .flag[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .hl { min-height: 220px; word-break: break-word; }
+  .hl :global(mark) { padding: 0 1px; border-bottom: 2px solid var(--accent); }
+  .cheat { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 20px; margin-top: 12px; font-size: 13px; }
+  .cheat div { display: flex; gap: 12px; } .cheat b { color: var(--accent); min-width: 120px; font-weight: 500; } .cheat span { color: var(--ink-2); font-family: var(--font); }
+  summary { cursor: pointer; font-weight: 500; }
+</style>
+<script>
+  import { $, $$, tr } from '../lib/ui';
+  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+  const flags = $<HTMLInputElement>('#r-flags');
+  const syncFlags = () => $$<HTMLButtonElement>('.flag').forEach((b) => b.setAttribute('aria-pressed', String(flags.value.includes(b.dataset.f!))));
+  $$<HTMLButtonElement>('.flag').forEach((b) => b.addEventListener('click', () => { const f = b.dataset.f!; flags.value = flags.value.includes(f) ? flags.value.replace(f, '') : flags.value + f; run(); }));
+  function run() {
+    syncFlags();
+    const txt = $<HTMLTextAreaElement>('#r-txt').value;
+    $('#r-err').textContent = '';
+    let re: RegExp;
+    try { re = new RegExp($<HTMLInputElement>('#r-pat').value, flags.value); }
+    catch (e: any) { $('#r-err').textContent = e.message; return; }
+    const global = re.flags.includes('g') ? re : new RegExp(re.source, re.flags + 'g');
+    const ms = [...txt.matchAll(global)].filter((m) => m[0] !== '' || true).slice(0, 2000);
+    let html = '', last = 0;
+    for (const m of ms) { html += esc(txt.slice(last, m.index)) + `<mark>${esc(m[0]) || '​'}</mark>`; last = m.index! + m[0].length; if (!re.flags.includes('g')) break; }
+    $('#r-hl').innerHTML = html + esc(txt.slice(last));
+    $('#r-count').textContent = `${re.flags.includes('g') ? ms.length : Math.min(ms.length, 1)} ${tr('coincidencias', 'matches')}`;
+    $('#r-groups').innerHTML = ms.slice(0, 200).map((m, i) => `<div><b>#${i + 1}</b> ${esc(m[0])}${m.slice(1).map((g, j) => `<br>&nbsp;&nbsp;<span class="faint">$${j + 1}</span> ${esc(g ?? '–')}`).join('')}${m.groups ? Object.entries(m.groups).map(([k, v]) => `<br>&nbsp;&nbsp;<span class="faint">${esc(k)}</span> ${esc(v ?? '–')}`).join('') : ''}</div>`).join('') || `<span class="faint">${tr('Sin coincidencias', 'No matches')}</span>`;
+    $('#r-out').textContent = txt.replace(re, $<HTMLInputElement>('#r-rep').value);
+  }
+  document.querySelector('.tool')!.addEventListener('input', run);
+  run();
+</script>

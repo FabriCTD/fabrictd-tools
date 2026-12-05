@@ -1,0 +1,53 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const who = [['u', L('Dueño', 'Owner')], ['g', L('Grupo', 'Group')], ['o', L('Otros', 'Others')]];
+const perms = [['r', L('Leer', 'Read'), 4], ['w', L('Escribir', 'Write'), 2], ['x', L('Ejecutar', 'Execute'), 1]];
+---
+<div class="tool grid2">
+  <div class="panel">
+    <table class="perm">
+      <thead><tr><th></th>{perms.map(([, n]) => <th>{n}</th>)}</tr></thead>
+      <tbody>{who.map(([w, n]) => <tr><th>{n}</th>{perms.map(([p, , v]) => <td><input type="checkbox" data-w={w} data-v={v} aria-label={`${n} ${p}`} /></td>)}</tr>)}</tbody>
+    </table>
+  </div>
+  <div class="panel stack">
+    <label>{L('Octal', 'Octal')}<input type="text" id="c-oct" class="mono big" value="755" maxlength="4" /></label>
+    <label>{L('Simbólico', 'Symbolic')}<input type="text" id="c-sym" class="mono" readonly /></label>
+    <label>{L('Comando', 'Command')}<div class="row" style="flex-wrap:nowrap"><input type="text" id="c-cmd" class="mono" readonly /><button class="btn sm" type="button" data-copy="#c-cmd">⧉</button></div></label>
+    <div class="row">{['644', '755', '600', '700', '777', '400'].map((p) => <button class="btn sm" type="button" data-p={p}>{p}</button>)}</div>
+  </div>
+</div>
+<style>
+  .perm { width: 100%; border-collapse: collapse; }
+  .perm th, .perm td { padding: 12px 8px; text-align: center; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .perm thead th { font-size: 12px; color: var(--ink-3); font-weight: 500; }
+  .perm tbody th { text-align: left; font-weight: 500; }
+  .perm input { width: 20px; height: 20px; }
+  .big { font-size: 26px !important; }
+</style>
+<script>
+  import { $, $$, wireCopy } from '../lib/ui';
+  wireCopy();
+  const boxes = $$<HTMLInputElement>('.perm input');
+  function fromBoxes() {
+    const d = ['u', 'g', 'o'].map((w) => boxes.filter((b) => b.dataset.w === w && b.checked).reduce((s, b) => s + +b.dataset.v!, 0));
+    $<HTMLInputElement>('#c-oct').value = d.join(''); out(d);
+  }
+  function fromOct() {
+    const v = $<HTMLInputElement>('#c-oct').value.replace(/[^0-7]/g, '').slice(-3).padStart(3, '0');
+    const d = [...v].map(Number);
+    boxes.forEach((b) => (b.checked = !!(d['ugo'.indexOf(b.dataset.w!)] & +b.dataset.v!))); out(d);
+  }
+  function out(d: number[]) {
+    const sym = d.map((n) => (n & 4 ? 'r' : '-') + (n & 2 ? 'w' : '-') + (n & 1 ? 'x' : '-')).join('');
+    $<HTMLInputElement>('#c-sym').value = '-' + sym;
+    $<HTMLInputElement>('#c-cmd').value = `chmod ${d.join('')} archivo`;
+  }
+  boxes.forEach((b) => b.addEventListener('change', fromBoxes));
+  $('#c-oct').addEventListener('input', fromOct);
+  $$<HTMLButtonElement>('[data-p]').forEach((b) => b.addEventListener('click', () => { $<HTMLInputElement>('#c-oct').value = b.dataset.p!; fromOct(); }));
+  fromOct();
+</script>

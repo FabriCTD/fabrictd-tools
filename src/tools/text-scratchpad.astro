@@ -1,0 +1,73 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const ops: [string, string][] = [
+  ['sort', L('Ordenar A→Z', 'Sort A→Z')], ['sortd', L('Ordenar Z→A', 'Sort Z→A')], ['sortn', L('Ordenar numérico', 'Sort numeric')], ['sortl', L('Ordenar por largo', 'Sort by length')],
+  ['dedupe', L('Quitar duplicados', 'Remove duplicates')], ['reverse', L('Invertir líneas', 'Reverse lines')], ['shuffle', L('Mezclar', 'Shuffle')],
+  ['trim', L('Recortar espacios', 'Trim spaces')], ['empty', L('Quitar líneas vacías', 'Remove empty lines')], ['spaces', L('Espacios dobles → uno', 'Collapse spaces')],
+  ['number', L('Numerar líneas', 'Number lines')], ['unnumber', L('Quitar numeración', 'Remove numbering')], ['join', L('Unir en una línea', 'Join lines')], ['split', L('Separar por comas', 'Split by commas')],
+  ['wrap', L('Envolver en comillas', 'Wrap in quotes')], ['prefix', L('Agregar prefijo/sufijo', 'Add prefix/suffix')], ['nohtml', L('Quitar HTML', 'Strip HTML')], ['nobreak', L('Quitar saltos de línea', 'Remove line breaks')],
+];
+---
+<div class="tool">
+  <div class="ops">{ops.map(([k, n]) => <button class="btn sm" type="button" data-op={k}>{n}</button>)}</div>
+  <div class="panel row">
+    <input type="text" id="x-find" placeholder={L('Buscar', 'Find')} style="max-width:220px" />
+    <input type="text" id="x-rep" placeholder={L('Reemplazar con', 'Replace with')} style="max-width:220px" />
+    <label class="check"><input type="checkbox" id="x-re" />Regex</label>
+    <label class="check"><input type="checkbox" id="x-case" />{L('Mayús/minús', 'Match case')}</label>
+    <button class="btn sm primary" type="button" id="x-go">{L('Reemplazar todo', 'Replace all')}</button>
+    <span class="spacer"></span>
+    <input type="text" id="x-pre" placeholder={L('Prefijo', 'Prefix')} style="max-width:110px" />
+    <input type="text" id="x-suf" placeholder={L('Sufijo', 'Suffix')} style="max-width:110px" />
+  </div>
+  <div class="label"><div class="label-row"><span class="hint" id="x-stat"></span><span class="row"><button class="btn sm ghost" type="button" id="x-undo">{L('Deshacer', 'Undo')}</button><button class="btn sm" type="button" data-copy="#x-in">{L('Copiar', 'Copy')}</button></span></div>
+  <textarea id="x-in" rows="18" spellcheck="false"></textarea></div>
+</div>
+<style>.ops { display: flex; flex-wrap: wrap; gap: 6px; }</style>
+<script>
+  import { $, $$, rand, tr, wireCopy, persist, toast } from '../lib/ui';
+  wireCopy();
+  const ta = $<HTMLTextAreaElement>('#x-in');
+  persist('scratch', [ta]);
+  const hist: string[] = [];
+  const lines = () => ta.value.split('\n');
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const OPS: Record<string, () => string> = {
+    sort: () => lines().sort(coll.compare).join('\n'),
+    sortd: () => lines().sort(coll.compare).reverse().join('\n'),
+    sortn: () => lines().sort((a, b) => parseFloat(a) - parseFloat(b)).join('\n'),
+    sortl: () => lines().sort((a, b) => a.length - b.length).join('\n'),
+    dedupe: () => [...new Set(lines())].join('\n'),
+    reverse: () => lines().reverse().join('\n'),
+    shuffle: () => { const a = lines(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a.join('\n'); },
+    trim: () => lines().map((l) => l.trim()).join('\n'),
+    empty: () => lines().filter((l) => l.trim()).join('\n'),
+    spaces: () => ta.value.replace(/[ \t]{2,}/g, ' '),
+    number: () => lines().map((l, i) => `${i + 1}. ${l}`).join('\n'),
+    unnumber: () => lines().map((l) => l.replace(/^\s*\d+[.)-]?\s*/, '')).join('\n'),
+    join: () => lines().join(', '),
+    split: () => ta.value.split(/\s*,\s*/).join('\n'),
+    wrap: () => lines().map((l) => `"${l}"`).join('\n'),
+    prefix: () => lines().map((l) => $<HTMLInputElement>('#x-pre').value + l + $<HTMLInputElement>('#x-suf').value).join('\n'),
+    nohtml: () => { const d = new DOMParser().parseFromString(ta.value, 'text/html'); return d.body.textContent ?? ''; },
+    nobreak: () => ta.value.replace(/\s*\n\s*/g, ' '),
+  };
+  const apply = (v: string) => { hist.push(ta.value); ta.value = v; ta.dispatchEvent(new Event('input')); stat(); };
+  $$<HTMLButtonElement>('[data-op]').forEach((b) => b.addEventListener('click', () => apply(OPS[b.dataset.op!]())));
+  $('#x-undo').addEventListener('click', () => { if (hist.length) { ta.value = hist.pop()!; stat(); } });
+  $('#x-go').addEventListener('click', () => {
+    const f = $<HTMLInputElement>('#x-find').value; if (!f) return;
+    const flags = 'g' + ($<HTMLInputElement>('#x-case').checked ? '' : 'i');
+    try {
+      const re = new RegExp($<HTMLInputElement>('#x-re').checked ? f : f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+      const n = (ta.value.match(re) ?? []).length;
+      apply(ta.value.replace(re, $<HTMLInputElement>('#x-rep').value));
+      toast(tr(`${n} reemplazos`, `${n} replaced`));
+    } catch (e: any) { toast(e.message); }
+  });
+  function stat() { const l = ta.value ? lines().length : 0; $('#x-stat').textContent = `${l} ${tr('líneas', 'lines')} · ${[...ta.value].length} ${tr('caracteres', 'chars')}`; }
+  ta.addEventListener('input', stat); stat();
+</script>

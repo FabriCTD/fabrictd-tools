@@ -1,0 +1,41 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="grid2">
+    <label>{L('Original', 'Original')}<textarea id="d-a" rows="10" spellcheck="false">{L('El zorro marrón salta sobre el perro.\nLínea que se queda.\nLínea vieja.', 'The quick brown fox jumps over the dog.\nA line that stays.\nOld line.')}</textarea></label>
+    <label>{L('Modificado', 'Changed')}<textarea id="d-b" rows="10" spellcheck="false">{L('El zorro rojo salta sobre el perro perezoso.\nLínea que se queda.\nLínea nueva.', 'The quick red fox jumps over the lazy dog.\nA line that stays.\nNew line.')}</textarea></label>
+  </div>
+  <div class="panel row">
+    <div class="seg" id="d-mode"><button type="button" data-value="lines" aria-pressed="false">{L('Líneas', 'Lines')}</button><button type="button" data-value="words" aria-pressed="true">{L('Palabras', 'Words')}</button><button type="button" data-value="chars" aria-pressed="false">{L('Caracteres', 'Characters')}</button></div>
+    <label class="check"><input type="checkbox" id="d-ws" />{L('Ignorar espacios', 'Ignore whitespace')}</label>
+    <label class="check"><input type="checkbox" id="d-case" />{L('Ignorar mayúsculas', 'Ignore case')}</label>
+    <span class="spacer"></span><span class="hint" id="d-stat"></span>
+  </div>
+  <div class="out diff" id="d-out"></div>
+</div>
+<style>
+  .diff { min-height: 200px; word-break: break-word; font-size: 14px; }
+  .diff :global(ins) { background: color-mix(in oklab, var(--ok) 22%, transparent); text-decoration: none; border-radius: 2px; }
+  .diff :global(del) { background: color-mix(in oklab, var(--bad) 22%, transparent); border-radius: 2px; }
+</style>
+<script>
+  import { diffLines, diffWordsWithSpace, diffChars } from 'diff';
+  import { $, seg, tr } from '../lib/ui';
+  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+  let mode = 'words';
+  function run() {
+    let a = $<HTMLTextAreaElement>('#d-a').value, b = $<HTMLTextAreaElement>('#d-b').value;
+    const opts = { ignoreCase: $<HTMLInputElement>('#d-case').checked, ignoreWhitespace: $<HTMLInputElement>('#d-ws').checked } as any;
+    const parts = mode === 'lines' ? diffLines(a, b, opts) : mode === 'chars' ? diffChars(a, b, opts) : diffWordsWithSpace(a, b, opts);
+    let add = 0, del = 0;
+    $('#d-out').innerHTML = parts.map((p) => { if (p.added) { add += p.count ?? 1; return `<ins>${esc(p.value)}</ins>`; } if (p.removed) { del += p.count ?? 1; return `<del>${esc(p.value)}</del>`; } return esc(p.value); }).join('');
+    $('#d-stat').innerHTML = `<span style="color:var(--ok)">+${add}</span> · <span style="color:var(--bad)">−${del}</span>`;
+  }
+  seg($('#d-mode'), (m) => { mode = m; run(); });
+  document.querySelector('.tool')!.addEventListener('input', run);
+  run();
+</script>

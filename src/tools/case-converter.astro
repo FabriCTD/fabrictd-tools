@@ -1,0 +1,56 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <label>{L('Texto', 'Text')}<textarea id="c-in" rows="5" class="prose">{L('Hola mundo, esto es FabriCTD', 'Hello world, this is FabriCTD')}</textarea></label>
+  <div class="cases" id="c-out"></div>
+</div>
+<style>
+  .cases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+  .cases :global(button) { display: grid; gap: 3px; text-align: left; padding: 11px 13px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+  .cases :global(button:hover) { border-color: var(--accent); }
+  .cases :global(small) { font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+  .cases :global(code) { font: 14px var(--mono); word-break: break-all; }
+</style>
+<script>
+  import { $, copy, tr } from '../lib/ui';
+  const words = (s: string) => s.normalize('NFC').replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  const deaccent = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const cases: [string, string, (s: string) => string][] = [
+    ['MAYÚSCULAS', 'UPPERCASE', (s) => s.toUpperCase()],
+    ['minúsculas', 'lowercase', (s) => s.toLowerCase()],
+    ['Tipo Título', 'Title Case', (s) => s.toLowerCase().replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase())],
+    ['Tipo oración', 'Sentence case', (s) => s.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (_, a, b) => a + b.toUpperCase())],
+    ['camelCase', 'camelCase', (s) => words(deaccent(s)).map((w, i) => (i ? cap(w) : w.toLowerCase())).join('')],
+    ['PascalCase', 'PascalCase', (s) => words(deaccent(s)).map(cap).join('')],
+    ['snake_case', 'snake_case', (s) => words(deaccent(s)).join('_').toLowerCase()],
+    ['CONSTANT_CASE', 'CONSTANT_CASE', (s) => words(deaccent(s)).join('_').toUpperCase()],
+    ['kebab-case', 'kebab-case', (s) => words(deaccent(s)).join('-').toLowerCase()],
+    ['slug-para-url', 'url-slug', (s) => words(deaccent(s).toLowerCase()).join('-')],
+    ['dot.case', 'dot.case', (s) => words(deaccent(s)).join('.').toLowerCase()],
+    ['path/case', 'path/case', (s) => words(deaccent(s)).join('/').toLowerCase()],
+    ['aLtErNaDo', 'aLtErNaTiNg', (s) => [...s].map((c, i) => (i % 2 ? c.toUpperCase() : c.toLowerCase())).join('')],
+    ['iNVERTIDO', 'iNVERSE', (s) => [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join('')],
+    ['Al revés', 'Reversed', (s) => [...s].reverse().join('')],
+    ['Sin tildes', 'No accents', deaccent],
+  ];
+  function run() {
+    const s = $<HTMLTextAreaElement>('#c-in').value;
+    const es = document.documentElement.lang === 'es';
+    $('#c-out').innerHTML = '';
+    for (const [a, b, fn] of cases) {
+      const btn = document.createElement('button'); btn.type = 'button';
+      const v = fn(s);
+      btn.innerHTML = `<small>${es ? a : b}</small><code></code>`; btn.querySelector('code')!.textContent = v;
+      btn.title = tr('Clic para copiar', 'Click to copy');
+      btn.addEventListener('click', () => copy(v));
+      $('#c-out').append(btn);
+    }
+  }
+  $('#c-in').addEventListener('input', run);
+  run();
+</script>

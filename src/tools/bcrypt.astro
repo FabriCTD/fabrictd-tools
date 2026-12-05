@@ -1,0 +1,42 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool grid2">
+  <div class="panel stack">
+    <h3 class="h">{L('Generar hash', 'Generate hash')}</h3>
+    <label>{L('Texto', 'Text')}<input type="text" id="b-in" class="mono" /></label>
+    <label><span class="label-row">{L('Costo (rondas)', 'Cost (rounds)')}<b class="mono" id="b-cost-v">10</b></span><input type="range" id="b-cost" min="4" max="15" value="10" /></label>
+    <button class="btn primary" type="button" id="b-go">{L('Generar', 'Hash')}</button>
+    <div class="out" id="b-out"></div>
+    <button class="btn sm" type="button" data-copy="#b-out" style="justify-self:start">{L('Copiar', 'Copy')}</button>
+  </div>
+  <div class="panel stack">
+    <h3 class="h">{L('Verificar', 'Verify')}</h3>
+    <label>{L('Texto', 'Text')}<input type="text" id="v-in" class="mono" /></label>
+    <label>Hash<input type="text" id="v-hash" class="mono" placeholder="$2b$10$…" /></label>
+    <button class="btn" type="button" id="v-go">{L('Verificar', 'Verify')}</button>
+    <p class="verdict" id="v-out"></p>
+  </div>
+</div>
+<style>.h { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); } .verdict { margin: 0; font-weight: 600; }</style>
+<script>
+  import bcrypt from 'bcryptjs';
+  import { $, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  const cost = $<HTMLInputElement>('#b-cost');
+  cost.addEventListener('input', () => ($('#b-cost-v').textContent = cost.value));
+  $('#b-go').addEventListener('click', async () => {
+    $('#b-out').textContent = tr('Calculando…', 'Hashing…');
+    $('#b-out').textContent = await bcrypt.hash($<HTMLInputElement>('#b-in').value, +cost.value);
+  });
+  $('#v-go').addEventListener('click', async () => {
+    try {
+      const ok = await bcrypt.compare($<HTMLInputElement>('#v-in').value, $<HTMLInputElement>('#v-hash').value.trim());
+      $('#v-out').textContent = ok ? tr('✓ Coincide', '✓ Match') : tr('✗ No coincide', '✗ No match');
+      $('#v-out').style.color = ok ? 'var(--ok)' : 'var(--bad)';
+    } catch { $('#v-out').textContent = tr('Hash inválido', 'Invalid hash'); $('#v-out').style.color = 'var(--bad)'; }
+  });
+</script>

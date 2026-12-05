@@ -1,0 +1,109 @@
+---
+import { type Lang, t, href, REPO } from '../i18n';
+import { tools, cats } from '../data/tools';
+interface Props { lang: Lang; current?: string }
+const { lang, current } = Astro.props;
+const L = t(lang);
+const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.id) })).filter((g) => g.tools.length);
+const currentCat = tools.find((x) => x.slug === current)?.cat;
+---
+<aside class="sb" id="sb">
+  <div class="sb-top">
+    <a class="logo" href={href(lang)} aria-label="FabriCTD">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--ink)"/><path d="M10 9h12v3.2h-8.4v3.2H21v3.2h-7.4V23H10z" fill="var(--accent)"/></svg>
+      <span>FabriCTD</span>
+    </a>
+    <button class="sb-close btn ghost sm" type="button" data-sb-close aria-label="Cerrar">✕</button>
+  </div>
+  <button class="sb-search" type="button" data-open-palette>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <span>{L.search}</span><kbd>Ctrl K</kbd>
+  </button>
+
+  <nav class="sb-nav" aria-label={L.tools}>
+    <a class="sb-link" href={href(lang)} aria-current={!current ? 'page' : undefined}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/></svg>{lang === 'es' ? 'Inicio' : 'Home'}
+    </a>
+    <div id="sb-fav" hidden>
+      <p class="sb-h">{L.favorites}</p>
+      <div id="sb-fav-list"></div>
+    </div>
+    {groups.map((g) => (
+      <details class="sb-group" open={g.id === currentCat}>
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={g.icon} /></svg>
+          <span>{g.name[lang]}</span>
+          <small>{g.tools.length}</small>
+        </summary>
+        <div class="sb-items">
+          {g.tools.map((x) => (
+            <a href={href(lang, x.slug)} data-slug={x.slug} data-name={x.name[lang]} aria-current={x.slug === current ? 'page' : undefined}>{x.name[lang]}</a>
+          ))}
+        </div>
+      </details>
+    ))}
+  </nav>
+
+  <div class="sb-foot">
+    <span class="faint">{tools.length} {L.tools}</span>
+    <a class="gh" href={REPO} target="_blank" rel="noopener" title="GitHub">
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      <span>{L.openSource}</span>
+    </a>
+  </div>
+</aside>
+<div class="sb-scrim" data-sb-close></div>
+
+<style>
+  .sb { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 10px; border-right: 1px solid var(--line); background: var(--side); overflow: hidden; }
+  .sb-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 4px; }
+  .logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.015em; text-decoration: none; font-size: 15.5px; }
+  .sb-close { display: none; }
+  .sb-search { display: flex; align-items: center; gap: 8px; margin: 0 2px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--ink-3); text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .sb-search:hover { border-color: var(--line-2); color: var(--ink-2); }
+  .sb-search span { flex: 1; }
+  kbd { font: 500 10.5px var(--mono); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; }
+  .sb-nav { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 4px 4px 20px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  .sb-link, summary { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); text-decoration: none; cursor: pointer; list-style: none; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  .sb-link:hover, summary:hover { background: var(--sunk); color: var(--ink); }
+  .sb-link[aria-current] { color: var(--ink); background: var(--sunk); }
+  .sb-nav svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  summary span { flex: 1; }
+  summary small { font: 500 11px var(--mono); color: var(--ink-3); }
+  .sb-group[open] > summary { color: var(--ink); }
+  .sb-items { display: grid; margin: 2px 0 8px 16px; padding-left: 10px; border-left: 1px solid var(--line); }
+  .sb-items a, :global(#sb-fav-list a) { display: block; padding: 4.5px 8px; border-radius: 6px; font-size: 13px; color: var(--ink-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sb-items a:hover, :global(#sb-fav-list a:hover) { color: var(--ink); background: var(--sunk); }
+  .sb-items a[aria-current] { color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, transparent); font-weight: 500; }
+  .sb-h { margin: 14px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  #sb-fav { margin-bottom: 10px; }
+  .sb-foot { display: flex; justify-content: space-between; align-items: center; padding: 8px 8px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .gh { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); text-decoration: none; padding: 3px 6px; margin-right: -6px; border-radius: 6px; }
+  .gh:hover { color: var(--ink); background: var(--sunk); }
+  .sb-scrim { display: none; }
+
+  @media (max-width: 900px) {
+    .sb { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 50; transform: translateX(-100%); transition: transform .22s ease; box-shadow: 0 0 40px rgb(0 0 0 / .3); }
+    :global(body.sb-open) .sb { transform: none; }
+    .sb-close { display: inline-flex; }
+    :global(body.sb-open) .sb-scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .4); }
+  }
+</style>
+
+<script>
+  import { store } from '../lib/search';
+  const favWrap = document.getElementById('sb-fav')!;
+  const favList = document.getElementById('sb-fav-list')!;
+  function renderFav() {
+    const favs = store.get('fav');
+    const links = favs.map((s) => document.querySelector<HTMLAnchorElement>(`.sb-items a[data-slug="${s}"]`)).filter(Boolean) as HTMLAnchorElement[];
+    favWrap.hidden = !links.length;
+    favList.innerHTML = '';
+    links.forEach((a) => { const c = a.cloneNode(true) as HTMLAnchorElement; c.removeAttribute('aria-current'); favList.append(c); });
+  }
+  renderFav();
+  addEventListener('ftd:fav', renderFav);
+  document.querySelectorAll('[data-sb-close]').forEach((el) => el.addEventListener('click', () => document.body.classList.remove('sb-open')));
+  document.querySelector('.sb-items a[aria-current]')?.scrollIntoView({ block: 'center' });
+</script>

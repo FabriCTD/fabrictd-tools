@@ -1,0 +1,84 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel now">
+    <div><span class="hint">{L('Ahora (Unix)', 'Now (Unix)')}</span><b class="mono" id="t-now"></b></div>
+    <button class="btn sm" type="button" data-copy="#t-now">{L('Copiar', 'Copy')}</button>
+  </div>
+  <div class="grid2">
+    <div class="panel stack">
+      <label>{L('Timestamp', 'Timestamp')}<input type="text" id="t-ts" class="mono" /></label>
+      <div class="seg" id="t-unit"><button type="button" data-value="s" aria-pressed="true">{L('Segundos', 'Seconds')}</button><button type="button" data-value="ms" aria-pressed="false">{L('Milisegundos', 'Milliseconds')}</button></div>
+      <dl class="kv" id="t-out"></dl>
+    </div>
+    <div class="panel stack">
+      <label>{L('Fecha y hora', 'Date and time')}<input type="datetime-local" id="t-date" step="1" /></label>
+      <label>{L('Zona horaria', 'Time zone')}<select id="t-tz"></select></label>
+      <dl class="kv" id="t-out2"></dl>
+    </div>
+  </div>
+  <div class="panel stack">
+    <h3 class="h">{L('Sumar o restar', 'Add or subtract')}</h3>
+    <div class="row">
+      <input type="datetime-local" id="a-base" style="max-width:240px" />
+      <select id="a-op" style="max-width:80px"><option value="1">+</option><option value="-1">−</option></select>
+      <input type="number" id="a-n" value="30" style="max-width:100px" />
+      <select id="a-u" style="max-width:150px"><option value="d">{L('días', 'days')}</option><option value="w">{L('semanas', 'weeks')}</option><option value="m">{L('meses', 'months')}</option><option value="y">{L('años', 'years')}</option><option value="h">{L('horas', 'hours')}</option><option value="min">{L('minutos', 'minutes')}</option></select>
+      <b class="mono" id="a-out"></b>
+    </div>
+  </div>
+</div>
+<style>
+  .now { display: flex; align-items: center; justify-content: space-between; }
+  .now div { display: grid; } .now b { font-size: 28px; letter-spacing: -.01em; }
+  .h { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .kv { grid-template-columns: max-content 1fr; }
+</style>
+<script>
+  import { $, seg, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  let unit = 's';
+  const tzs: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? ['UTC'];
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  $('#t-tz').innerHTML = tzs.map((z) => `<option ${z === here ? 'selected' : ''}>${z}</option>`).join('');
+  const lang = document.documentElement.lang;
+  const rel = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  function relative(d: Date) {
+    const s = (d.getTime() - Date.now()) / 1000;
+    const u: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
+    for (const [k, v] of u) if (Math.abs(s) >= v || k === 'second') return rel.format(Math.round(s / v), k);
+  }
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  function show(d: Date, el: string) {
+    if (isNaN(+d)) { $(el).innerHTML = ''; return; }
+    const tz = $<HTMLSelectElement>('#t-tz').value;
+    const rows = [
+      [tr('Local', 'Local'), d.toLocaleString(lang, { dateStyle: 'full', timeStyle: 'long' })],
+      [tz, d.toLocaleString(lang, { timeZone: tz, dateStyle: 'medium', timeStyle: 'long' })],
+      ['UTC', d.toUTCString()], ['ISO 8601', d.toISOString()],
+      [tr('Segundos', 'Seconds'), String(Math.floor(d.getTime() / 1000))], [tr('Milisegundos', 'Milliseconds'), String(d.getTime())],
+      [tr('Relativo', 'Relative'), relative(d)!],
+    ];
+    $(el).innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  }
+  function fromTs() { const v = +$<HTMLInputElement>('#t-ts').value.trim(); show(new Date(unit === 's' ? v * 1000 : v), '#t-out'); }
+  function fromDate() { show(new Date($<HTMLInputElement>('#t-date').value), '#t-out2'); }
+  function add() {
+    const d = new Date($<HTMLInputElement>('#a-base').value); if (isNaN(+d)) return;
+    const n = +$<HTMLInputElement>('#a-n').value * +$<HTMLSelectElement>('#a-op').value, u = $<HTMLSelectElement>('#a-u').value;
+    if (u === 'd') d.setDate(d.getDate() + n); else if (u === 'w') d.setDate(d.getDate() + n * 7); else if (u === 'm') d.setMonth(d.getMonth() + n); else if (u === 'y') d.setFullYear(d.getFullYear() + n); else if (u === 'h') d.setHours(d.getHours() + n); else d.setMinutes(d.getMinutes() + n);
+    $('#a-out').textContent = '= ' + d.toLocaleString(lang, { dateStyle: 'full', timeStyle: 'short' });
+  }
+  const now = new Date();
+  $<HTMLInputElement>('#t-ts').value = String(Math.floor(now.getTime() / 1000));
+  $<HTMLInputElement>('#t-date').value = local(now); $<HTMLInputElement>('#a-base').value = local(now).slice(0, 16);
+  seg($('#t-unit'), (u) => { unit = u; fromTs(); });
+  $('#t-ts').addEventListener('input', fromTs); $('#t-date').addEventListener('input', fromDate); $('#t-tz').addEventListener('change', () => { fromTs(); fromDate(); });
+  ['#a-base', '#a-op', '#a-n', '#a-u'].forEach((s) => $(s).addEventListener('input', add));
+  setInterval(() => ($('#t-now').textContent = String(Math.floor(Date.now() / 1000))), 250);
+  fromTs(); fromDate(); add();
+</script>

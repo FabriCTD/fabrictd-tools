@@ -1,0 +1,63 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const groups: [string, [string, string, string][]][] = [
+  [L('Lineales', 'Linear'), [['code128', 'Code 128', 'FABRICTD-2026'], ['ean13', 'EAN-13', '779123456789'], ['ean8', 'EAN-8', '9638507'], ['upca', 'UPC-A', '01234567890'], ['upce', 'UPC-E', '0123456'], ['code39', 'Code 39', 'FABRI'], ['code93', 'Code 93', 'FABRI93'], ['itf14', 'ITF-14', '0460123456789'], ['interleaved2of5', 'Interleaved 2 of 5', '12345678'], ['rationalizedCodabar', 'Codabar', 'A1234B'], ['msi', 'MSI', '1234567'], ['pharmacode', 'Pharmacode', '117480'], ['isbn', 'ISBN', '978-1-56581-231-4'], ['issn', 'ISSN', '0311-175X'], ['gs1-128', 'GS1-128', '(01)09521234543213(3103)000123']]],
+  [L('2D', '2D'), [['qrcode', 'QR Code', 'https://fabrictd.com'], ['datamatrix', 'Data Matrix', 'FabriCTD'], ['azteccode', 'Aztec', 'FabriCTD'], ['pdf417', 'PDF417', 'FabriCTD PDF417'], ['microqrcode', 'Micro QR', '12345'], ['maxicode', 'MaxiCode', 'FabriCTD'], ['dotcode', 'DotCode', 'FabriCTD'], ['hanxin', 'Han Xin', 'FabriCTD']]],
+  [L('Postales', 'Postal'), [['postnet', 'POSTNET', '01234'], ['planet', 'PLANET', '01234567890'], ['royalmail', 'Royal Mail', 'LE28HS9Z'], ['onecode', 'USPS IMb', '0123456709498765432101234567891']]],
+];
+---
+<div class="tool">
+  <div class="grid2">
+    <div class="panel stack">
+      <label>{L('Formato', 'Format')}<select id="bc-fmt">{groups.map(([g, list]) => <optgroup label={g}>{list.map(([v, n, s]) => <option value={v} data-sample={s}>{n}</option>)}</optgroup>)}</select></label>
+      <label>{L('Contenido', 'Value')}<input type="text" id="bc-val" value="FABRICTD-2026" class="mono" /></label>
+      <div class="grid3">
+        <label><span class="label-row">{L('Escala', 'Scale')}<span class="mono faint" id="bc-s-v">3</span></span><input type="range" id="bc-s" min="1" max="8" value="3" /></label>
+        <label><span class="label-row">{L('Alto (lineales)', 'Height (linear)')}<span class="mono faint" id="bc-h-v">15</span></span><input type="range" id="bc-h" min="5" max="40" value="15" /></label>
+        <label>{L('Rotación', 'Rotation')}<select id="bc-rot"><option value="N">0°</option><option value="R">90°</option><option value="I">180°</option><option value="L">270°</option></select></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="bc-text" checked />{L('Mostrar texto', 'Show text')}</label>
+        <label>{L('Barras', 'Bars')}<input type="color" id="bc-fg" value="#000000" /></label>
+        <label>{L('Fondo', 'Background')}<input type="color" id="bc-bg" value="#ffffff" /></label>
+      </div>
+      <p class="err" id="bc-err"></p>
+    </div>
+    <div class="panel stack" style="justify-items:center;align-content:center">
+      <div class="bc-wrap" id="bc-out"></div>
+      <div class="row"><button class="btn primary" type="button" id="bc-png">PNG</button><button class="btn" type="button" id="bc-svg">SVG</button></div>
+    </div>
+  </div>
+</div>
+<style>
+  .bc-wrap { padding: 16px; border-radius: 8px; max-width: 100%; overflow: auto; background: #fff; min-height: 120px; display: grid; place-items: center; }
+  .bc-wrap :global(svg) { max-width: 100%; height: auto; max-height: 360px; }
+</style>
+<script>
+  import bwipjs from 'bwip-js/browser';
+  import { $, download } from '../lib/ui';
+  const g = (id: string) => $<HTMLInputElement>('#' + id);
+  const opts = () => ({
+    bcid: g('bc-fmt').value, text: g('bc-val').value || ' ', scale: +g('bc-s').value, height: +g('bc-h').value,
+    includetext: g('bc-text').checked, textxalign: 'center' as const, rotate: g('bc-rot').value as any,
+    barcolor: g('bc-fg').value.slice(1), backgroundcolor: g('bc-bg').value.slice(1), paddingwidth: 4, paddingheight: 4,
+  });
+  let svg = '';
+  function render() {
+    $('#bc-s-v').textContent = g('bc-s').value; $('#bc-h-v').textContent = g('bc-h').value;
+    try { svg = bwipjs.toSVG(opts()); $('#bc-out').innerHTML = svg; $('#bc-err').textContent = ''; }
+    catch (e: any) { $('#bc-err').textContent = String(e.message || e).replace(/^\w+: /, ''); }
+  }
+  g('bc-fmt').addEventListener('change', () => { g('bc-val').value = (g('bc-fmt') as unknown as HTMLSelectElement).selectedOptions[0].dataset.sample!; render(); });
+  document.querySelector('.tool')!.addEventListener('input', render);
+  $('#bc-svg').addEventListener('click', () => download(svg, `${g('bc-fmt').value}.svg`, 'image/svg+xml'));
+  $('#bc-png').addEventListener('click', () => {
+    const c = document.createElement('canvas');
+    try { bwipjs.toCanvas(c, { ...opts(), scale: +g('bc-s').value * 3 }); c.toBlob((b) => b && download(b, `${g('bc-fmt').value}.png`)); }
+    catch (e: any) { $('#bc-err').textContent = String(e.message || e); }
+  });
+  render();
+</script>

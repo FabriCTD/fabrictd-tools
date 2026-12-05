@@ -1,0 +1,34 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool calcs">
+  <div class="panel calc" data-f="of"><span>{L('¿Cuánto es el', 'What is')}</span><input type="number" value="15" />%<span>{L('de', 'of')}</span><input type="number" value="2000" /><b>=</b><output></output></div>
+  <div class="panel calc" data-f="is"><input type="number" value="300" /><span>{L('es qué porcentaje de', 'is what percent of')}</span><input type="number" value="2000" /><b>=</b><output></output></div>
+  <div class="panel calc" data-f="chg"><span>{L('Variación de', 'Change from')}</span><input type="number" value="1500" /><span>{L('a', 'to')}</span><input type="number" value="2000" /><b>=</b><output></output></div>
+  <div class="panel calc" data-f="add"><input type="number" value="2000" /><span>{L('más el', 'plus')}</span><input type="number" value="21" />%<b>=</b><output></output></div>
+  <div class="panel calc" data-f="sub"><input type="number" value="2000" /><span>{L('menos el', 'minus')}</span><input type="number" value="20" />%<b>=</b><output></output></div>
+  <div class="panel calc" data-f="rev"><input type="number" value="2420" /><span>{L('ya incluye el', 'already includes')}</span><input type="number" value="21" />%<span>{L('→ sin el porcentaje', '→ before the percent')}</span><b>=</b><output></output></div>
+</div>
+<style>
+  .calcs { display: grid; gap: 10px; }
+  .calc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 15px; }
+  .calc input { width: 130px; font-family: var(--mono); }
+  .calc b { color: var(--ink-3); font-weight: 400; }
+  .calc output { font: 600 20px var(--mono); color: var(--accent); cursor: pointer; }
+</style>
+<script>
+  import { copy } from '../lib/ui';
+  const fmt = (n: number, suf = '') => (isFinite(n) ? (Math.round(n * 1e6) / 1e6).toLocaleString(document.documentElement.lang) + suf : '–');
+  const F: Record<string, (a: number, b: number) => string> = {
+    of: (a, b) => fmt((a / 100) * b), is: (a, b) => fmt((a / b) * 100, '%'), chg: (a, b) => (b >= a ? '+' : '') + fmt(((b - a) / Math.abs(a)) * 100, '%'),
+    add: (a, b) => fmt(a * (1 + b / 100)), sub: (a, b) => fmt(a * (1 - b / 100)), rev: (a, b) => fmt(a / (1 + b / 100)),
+  };
+  document.querySelectorAll<HTMLElement>('.calc').forEach((c) => {
+    const [a, b] = c.querySelectorAll('input'); const o = c.querySelector('output')!;
+    const run = () => (o.textContent = F[c.dataset.f!](+a.value, +b.value));
+    c.addEventListener('input', run); o.addEventListener('click', () => copy(o.textContent!)); run();
+  });
+</script>

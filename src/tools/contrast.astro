@@ -1,0 +1,61 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel row">
+    <label>{L('Texto', 'Text')}<span class="sw"><input type="color" id="k-fg" value="#141413" /><input type="text" class="mono" id="k-fgt" value="#141413" /></span></label>
+    <button class="btn" type="button" id="k-swap" style="align-self:end">⇄</button>
+    <label>{L('Fondo', 'Background')}<span class="sw"><input type="color" id="k-bg" value="#f6f5f2" /><input type="text" class="mono" id="k-bgt" value="#f6f5f2" /></span></label>
+    <span class="spacer"></span>
+    <div class="ratio"><b id="k-ratio"></b><span id="k-apca" class="hint"></span></div>
+  </div>
+  <div class="prev" id="k-prev">
+    <p class="lg">{L('Texto grande de ejemplo', 'Large sample text')}</p>
+    <p>{L('El texto normal tiene que leerse sin esfuerzo, incluso con poca luz o en pantallas viejas.', 'Body text should read effortlessly, even in low light or on old screens.')}</p>
+    <button type="button">{L('Botón', 'Button')}</button>
+  </div>
+  <div class="checks" id="k-checks"></div>
+  <div class="panel" id="k-fix-w"><h3 class="h">{L('Sugerencias que pasan AA', 'Suggestions that pass AA')}</h3><div class="row" id="k-fix"></div></div>
+</div>
+<style>
+  .sw { display: flex; gap: 6px; } .sw input[type='text'] { width: 110px; }
+  .ratio { display: grid; text-align: right; } .ratio b { font-size: 34px; letter-spacing: -.03em; line-height: 1; }
+  .prev { border-radius: 14px; padding: 28px; border: 1px solid var(--line); }
+  .prev p { margin: 0 0 12px; max-width: 60ch; } .lg { font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+  .prev button { font: inherit; font-weight: 500; padding: 8px 16px; border-radius: 8px; border: 2px solid currentColor; background: transparent; color: inherit; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+  .checks :global(div) { padding: 12px 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); display: grid; gap: 2px; }
+  .checks :global(b) { font-size: 15px; } .checks :global(span) { font-size: 12px; color: var(--ink-3); }
+  .h { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  #k-fix :global(button) { display: flex; align-items: center; gap: 8px; font: 13px var(--mono); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  #k-fix :global(i) { width: 18px; height: 18px; border-radius: 4px; display: block; }
+</style>
+<script>
+  import { $, tr } from '../lib/ui';
+  import { parse, toHex, contrast, apca, rgbToOklch, oklchToRgb, type RGB } from '../lib/color';
+  const fg = $<HTMLInputElement>('#k-fg'), bg = $<HTMLInputElement>('#k-bg'), fgt = $<HTMLInputElement>('#k-fgt'), bgt = $<HTMLInputElement>('#k-bgt');
+  function run() {
+    const a = parse(fgt.value), b = parse(bgt.value); if (!a || !b) return;
+    fg.value = toHex(a); bg.value = toHex(b);
+    const r = contrast(a, b), lc = apca(a, b);
+    $('#k-ratio').textContent = r.toFixed(2) + ':1';
+    $('#k-apca').textContent = `APCA Lc ${Math.round(lc)}`;
+    $('#k-prev').style.cssText = `background:${toHex(b)};color:${toHex(a)}`;
+    const ck = (name: string, need: number, d: string) => `<div><b style="color:var(--${r >= need ? 'ok' : 'bad'})">${r >= need ? '✓' : '✗'} ${name}</b><span>${d} · ${need}:1</span></div>`;
+    $('#k-checks').innerHTML = ck('AA', 4.5, tr('Texto normal', 'Normal text')) + ck('AA', 3, tr('Texto grande', 'Large text')) + ck('AAA', 7, tr('Texto normal', 'Normal text')) + ck('AAA', 4.5, tr('Texto grande', 'Large text')) + ck('UI', 3, tr('Iconos y bordes', 'Icons & borders'));
+    // suggestions: adjust text lightness in OKLCH
+    $('#k-fix-w').hidden = r >= 4.5; $('#k-fix').innerHTML = '';
+    if (r < 4.5) {
+      const [L, C, H] = rgbToOklch(a), out: string[] = [];
+      for (const dir of [-1, 1]) for (let l = L; l >= 0 && l <= 1; l += dir * .01) { const c = oklchToRgb(l, C, H) as RGB; if (contrast(c, b) >= 4.6) { out.push(toHex(c)); break; } }
+      out.forEach((h) => { const btn = document.createElement('button'); btn.innerHTML = `<i style="background:${h}"></i>${h}`; btn.addEventListener('click', () => { fgt.value = h; run(); }); $('#k-fix').append(btn); });
+    }
+  }
+  fg.addEventListener('input', () => { fgt.value = fg.value; run(); }); bg.addEventListener('input', () => { bgt.value = bg.value; run(); });
+  fgt.addEventListener('input', run); bgt.addEventListener('input', run);
+  $('#k-swap').addEventListener('click', () => { [fgt.value, bgt.value] = [bgt.value, fgt.value]; run(); });
+  run();
+</script>

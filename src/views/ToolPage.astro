@@ -1,0 +1,93 @@
+---
+import Base from '../layouts/Base.astro';
+import { type Lang, t, href } from '../i18n';
+import { tools, cats, type Tool } from '../data/tools';
+interface Props { lang: Lang; tool: Tool }
+const { lang, tool } = Astro.props;
+const L = t(lang);
+const modules = import.meta.glob<{ default: any }>('../tools/*.astro', { eager: true });
+const Comp = modules[`../tools/${tool.slug}.astro`]?.default;
+const cat = cats.find((c) => c.id === tool.cat)!;
+const related = tools.filter((x) => x.cat === tool.cat && x.slug !== tool.slug).slice(0, 8);
+const title = `${tool.name[lang]} · FabriCTD`;
+const ld = {
+  '@context': 'https://schema.org', '@type': 'WebApplication', name: tool.name[lang], description: tool.desc[lang],
+  applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0' }, inLanguage: lang,
+};
+---
+<Base lang={lang} title={title} description={tool.desc[lang]} path={tool.slug}>
+  <Fragment slot="top">
+    <svg class="cat-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={cat.icon} /></svg>
+    <span class="crumb faint">{cat.name[lang]}</span>
+    <span class="faint">/</span>
+    <span class="crumb-t">{tool.name[lang]}</span>
+  </Fragment>
+
+  <div class="pad">
+    <header class="head">
+      <div>
+        <h1>{tool.name[lang]}</h1>
+        <p class="muted">{tool.desc[lang]}</p>
+      </div>
+      <button class="btn sm fav" type="button" data-fav={tool.slug} aria-pressed="false" data-on={L.unfav} data-off={L.fav}>
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
+        <span>{L.fav}</span>
+      </button>
+    </header>
+
+    <div class="body">{Comp ? <Comp lang={lang} /> : null}</div>
+
+    <p class="privacy">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      {L.privacy}
+    </p>
+
+    {related.length > 0 && (
+      <section class="rel">
+        <h2>{L.related}</h2>
+        <ul>{related.map((r) => <li><a href={href(lang, r.slug)}><b>{r.name[lang]}</b><span>{r.desc[lang]}</span></a></li>)}</ul>
+      </section>
+    )}
+  </div>
+  <script type="application/ld+json" set:html={JSON.stringify(ld)} />
+</Base>
+
+<style>
+  .cat-ic { width: 16px; height: 16px; fill: none; stroke: var(--ink-3); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .crumb, .crumb-t { font-size: 13.5px; white-space: nowrap; }
+  .crumb-t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 560px) { .crumb, .crumb + span { display: none; } }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin: 8px 0 24px; }
+  h1 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.035em; line-height: 1.1; font-weight: 600; margin: 0 0 6px; }
+  .head p { margin: 0; max-width: 68ch; }
+  .fav svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  .fav[aria-pressed='true'] { color: var(--accent); }
+  .fav[aria-pressed='true'] svg { fill: currentColor; }
+  .privacy { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-3); margin: 22px 0 0; }
+  .rel { margin-top: 56px; }
+  .rel h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 12px; }
+  .rel ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+  .rel a { display: grid; gap: 2px; padding: 12px 14px; text-decoration: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); height: 100%; }
+  .rel a:hover { border-color: var(--line-2); }
+  .rel a:hover b { color: var(--accent); }
+  .rel b { font-weight: 500; font-size: 14px; }
+  .rel span { font-size: 12.5px; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
+
+<script>
+  import { store } from '../lib/search';
+  const b = document.querySelector<HTMLButtonElement>('[data-fav]')!;
+  const slug = b.dataset.fav!;
+  const sync = () => {
+    const on = store.get('fav').includes(slug);
+    b.setAttribute('aria-pressed', String(on));
+    b.querySelector('span')!.textContent = on ? b.dataset.on! : b.dataset.off!;
+  };
+  b.addEventListener('click', () => {
+    const f = store.get('fav');
+    store.set('fav', f.includes(slug) ? f.filter((x) => x !== slug) : [slug, ...f]);
+    sync(); dispatchEvent(new Event('ftd:fav'));
+  });
+  sync();
+  store.set('recent', [slug, ...store.get('recent').filter((x) => x !== slug)].slice(0, 8));
+</script>

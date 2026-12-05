@@ -1,0 +1,47 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const bases: [number, string][] = [[2, L('Binario', 'Binary')], [8, 'Octal'], [10, 'Decimal'], [16, 'Hexadecimal'], [32, 'Base 32'], [36, 'Base 36']];
+---
+<div class="tool">
+  <div class="panel stack">
+    {bases.map(([b, n]) => (
+      <label>{n} <span class="faint mono">(base {b})</span>
+        <div class="row" style="flex-wrap:nowrap"><input type="text" class="mono nb" data-base={b} spellcheck="false" value={b === 10 ? '2026' : ''} /><button class="btn sm" type="button" data-copy={`[data-base="${b}"]`}>⧉</button></div>
+      </label>
+    ))}
+    <hr class="sep" />
+    <div class="grid3">
+      <label>{L('Base personalizada', 'Custom base')}<input type="number" id="nb-cb" value="7" min="2" max="36" /></label>
+      <label>{L('Valor', 'Value')}<input type="text" id="nb-cv" class="mono nb" data-base="custom" /></label>
+    </div>
+    <p class="err" id="nb-err"></p>
+  </div>
+</div>
+<script>
+  import { $, $$, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  const DIG = '0123456789abcdefghijklmnopqrstuvwxyz';
+  function parse(s: string, base: number): bigint {
+    s = s.trim().toLowerCase().replace(/[\s_]/g, '').replace(/^(0x|0b|0o)/, '');
+    const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+    if (!s) throw 0;
+    let v = 0n;
+    for (const c of s) { const d = DIG.indexOf(c); if (d < 0 || d >= base) throw 1; v = v * BigInt(base) + BigInt(d); }
+    return neg ? -v : v;
+  }
+  const fmt = (v: bigint, b: number) => (v < 0n ? '-' : '') + (v < 0n ? -v : v).toString(b);
+  const cb = () => Math.min(36, Math.max(2, +$<HTMLInputElement>('#nb-cb').value || 10));
+  function from(el: HTMLInputElement) {
+    const base = el.dataset.base === 'custom' ? cb() : +el.dataset.base!;
+    $('#nb-err').textContent = '';
+    let v: bigint;
+    try { v = parse(el.value, base); } catch { if (el.value.trim()) $('#nb-err').textContent = tr(`"${el.value}" no es válido en base ${base}.`, `"${el.value}" is not valid in base ${base}.`); return; }
+    $$<HTMLInputElement>('.nb').forEach((o) => { if (o === el) return; const b = o.dataset.base === 'custom' ? cb() : +o.dataset.base!; o.value = fmt(v, b); });
+  }
+  $$<HTMLInputElement>('.nb').forEach((el) => el.addEventListener('input', () => from(el)));
+  $('#nb-cb').addEventListener('input', () => from($<HTMLInputElement>('[data-base="10"]')));
+  from($<HTMLInputElement>('[data-base="10"]'));
+</script>

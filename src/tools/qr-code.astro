@@ -1,0 +1,500 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const types: [string, string, string][] = [
+  ['url', 'URL', 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+  ['text', L('Texto', 'Text'), 'M4 6h16M4 12h16M4 18h10'],
+  ['wifi', 'WiFi', 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01'],
+  ['vcard', L('Contacto', 'Contact'), 'M3 5h18v14H3zM8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 16c.5-2 2-3 3-3s2.5 1 3 3M14 9h4M14 13h4'],
+  ['whatsapp', 'WhatsApp', 'M3 21l1.6-4.7A8.5 8.5 0 1 1 7.7 19.4zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z'],
+  ['email', 'Email', 'M3 5h18v14H3zM3 6l9 7 9-7'],
+  ['sms', 'SMS', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
+  ['phone', L('Teléfono', 'Phone'), 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2'],
+  ['geo', L('Ubicación', 'Location'), 'M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  ['event', L('Evento', 'Event'), 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4'],
+  ['social', L('Redes', 'Social'), 'M16 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l4.8 3M13.4 6.5l-4.8 3'],
+  ['paypal', 'PayPal', 'M7 21l2-13h6a4 4 0 0 1 0 8h-4l-1 5zM9 8l1-5h6a4 4 0 0 1 3 6'],
+  ['crypto', 'Crypto', 'M9 6h5a3 3 0 0 1 0 6H9zM9 12h6a3 3 0 0 1 0 6H9zM9 4v16M12 4v2M12 18v2'],
+];
+const dots: [string, string][] = [['square', L('Cuadrado', 'Square')], ['rounded', L('Redondeado', 'Rounded')], ['fluid', L('Fluido', 'Fluid')], ['dots', L('Puntos', 'Dots')], ['classy', 'Classy'], ['diamond', L('Diamante', 'Diamond')], ['mini', 'Mini'], ['vbars', L('Barras V', 'V bars')], ['hbars', L('Barras H', 'H bars')], ['plus', L('Cruz', 'Plus')], ['star', L('Estrella', 'Star')], ['blob', L('Orgánico', 'Organic')]];
+const eyes: [string, string][] = [['square', L('Cuadrado', 'Square')], ['rounded', L('Redondeado', 'Rounded')], ['squircle', 'Squircle'], ['circle', L('Círculo', 'Circle')], ['leaf', L('Hoja', 'Leaf')], ['shield', L('Escudo', 'Shield')], ['dotted', L('Punteado', 'Dotted')]];
+const pupils: [string, string][] = [['square', L('Cuadrado', 'Square')], ['rounded', L('Redondeado', 'Rounded')], ['circle', L('Círculo', 'Circle')], ['leaf', L('Hoja', 'Leaf')], ['diamond', L('Diamante', 'Diamond')], ['star', L('Estrella', 'Star')]];
+const frames: [string, string][] = [['none', L('Sin marco', 'None')], ['box', L('Caja', 'Box')], ['pill', L('Píldora', 'Pill')], ['banner', L('Banner', 'Banner')], ['bubble', L('Globo', 'Bubble')], ['polaroid', 'Polaroid']];
+---
+<div class="tool qrt">
+  <div class="seg" id="qr-mode"><button type="button" data-value="single" aria-pressed="true">{L('Individual', 'Single')}</button><button type="button" data-value="batch" aria-pressed="false">{L('Lote', 'Batch')}</button></div>
+
+  <div class="qr-grid">
+    <div class="qr-ctrl">
+      <!-- CONTENT -->
+      <section class="card" id="sec-single">
+        <h3>{L('Contenido', 'Content')}</h3>
+        <div class="types" id="qr-type">
+          {types.map(([v, n, ic], i) => (
+            <button type="button" data-value={v} aria-pressed={i === 0 ? 'true' : 'false'}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ic} /></svg><span>{n}</span>
+            </button>
+          ))}
+        </div>
+        <div class="stack" id="qr-fields">
+          <div data-t="url"><label>URL<input type="url" id="f-url" value="https://fabrictd.com" /></label></div>
+          <div data-t="text" hidden><label>{L('Texto', 'Text')}<textarea class="prose" id="f-text" rows="4" placeholder={L('Cualquier texto…', 'Any text…')}></textarea></label></div>
+          <div data-t="wifi" hidden class="stack">
+            <label>{L('Nombre de la red (SSID)', 'Network name (SSID)')}<input type="text" id="f-ssid" /></label>
+            <label>{L('Contraseña', 'Password')}<input type="text" id="f-wpass" /></label>
+            <div class="grid3">
+              <label>{L('Seguridad', 'Security')}<select id="f-wsec"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">{L('Abierta', 'Open')}</option></select></label>
+              <label class="check end"><input type="checkbox" id="f-whidden" />{L('Red oculta', 'Hidden network')}</label>
+            </div>
+          </div>
+          <div data-t="vcard" hidden class="stack">
+            <div class="grid3"><label>{L('Nombre', 'First name')}<input type="text" id="f-vfirst" /></label><label>{L('Apellido', 'Last name')}<input type="text" id="f-vlast" /></label></div>
+            <div class="grid3"><label>{L('Celular', 'Mobile')}<input type="tel" id="f-vtel" /></label><label>{L('Teléfono fijo', 'Work phone')}<input type="tel" id="f-vtel2" /></label></div>
+            <div class="grid3"><label>Email<input type="email" id="f-vemail" /></label><label>{L('Sitio web', 'Website')}<input type="url" id="f-vurl" /></label></div>
+            <div class="grid3"><label>{L('Empresa', 'Company')}<input type="text" id="f-vorg" /></label><label>{L('Cargo', 'Job title')}<input type="text" id="f-vtitle" /></label></div>
+            <label>{L('Dirección', 'Address')}<input type="text" id="f-vadr" /></label>
+            <label>{L('Nota', 'Note')}<input type="text" id="f-vnote" /></label>
+          </div>
+          <div data-t="whatsapp" hidden class="stack">
+            <label>{L('Número con código de país', 'Number with country code')}<input type="tel" id="f-wanum" placeholder="5491123456789" /></label>
+            <label>{L('Mensaje precargado', 'Prefilled message')}<textarea class="prose" id="f-wamsg" rows="3"></textarea></label>
+          </div>
+          <div data-t="email" hidden class="stack">
+            <label>{L('Para', 'To')}<input type="email" id="f-eto" /></label>
+            <label>{L('Asunto', 'Subject')}<input type="text" id="f-esub" /></label>
+            <label>{L('Mensaje', 'Body')}<textarea class="prose" id="f-ebody" rows="3"></textarea></label>
+          </div>
+          <div data-t="sms" hidden class="stack">
+            <label>{L('Número', 'Number')}<input type="tel" id="f-snum" /></label>
+            <label>{L('Mensaje', 'Message')}<textarea class="prose" id="f-smsg" rows="3"></textarea></label>
+          </div>
+          <div data-t="phone" hidden><label>{L('Número', 'Number')}<input type="tel" id="f-tel" placeholder="+54 9 11 2345 6789" /></label></div>
+          <div data-t="geo" hidden class="stack">
+            <div class="grid3"><label>{L('Latitud', 'Latitude')}<input type="number" step="any" id="f-lat" value="-34.6037" /></label><label>{L('Longitud', 'Longitude')}<input type="number" step="any" id="f-lng" value="-58.3816" /></label></div>
+            <div class="row"><button class="btn sm" type="button" id="f-geo-me">{L('Usar mi ubicación', 'Use my location')}</button><label class="check"><input type="checkbox" id="f-geo-maps" checked />{L('Abrir en Google Maps', 'Open in Google Maps')}</label></div>
+          </div>
+          <div data-t="event" hidden class="stack">
+            <label>{L('Título', 'Title')}<input type="text" id="f-evt" /></label>
+            <div class="grid3"><label>{L('Empieza', 'Starts')}<input type="datetime-local" id="f-evs" /></label><label>{L('Termina', 'Ends')}<input type="datetime-local" id="f-eve" /></label></div>
+            <label>{L('Lugar', 'Location')}<input type="text" id="f-evl" /></label>
+            <label>{L('Descripción', 'Description')}<input type="text" id="f-evd" /></label>
+          </div>
+          <div data-t="social" hidden class="stack">
+            <div class="grid3">
+              <label>{L('Red', 'Network')}<select id="f-net"><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="x">X / Twitter</option><option value="youtube">YouTube</option><option value="facebook">Facebook</option><option value="linkedin">LinkedIn</option><option value="github">GitHub</option><option value="threads">Threads</option><option value="bluesky">Bluesky</option><option value="twitch">Twitch</option><option value="telegram">Telegram</option><option value="spotify">Spotify</option></select></label>
+              <label>{L('Usuario', 'Username')}<input type="text" id="f-user" placeholder="fabrictd" /></label>
+            </div>
+          </div>
+          <div data-t="paypal" hidden class="grid3">
+            <label>{L('Usuario de PayPal.me', 'PayPal.me username')}<input type="text" id="f-pp" /></label>
+            <label>{L('Monto (opcional)', 'Amount (optional)')}<input type="number" step="any" id="f-ppamt" /></label>
+            <label>{L('Moneda', 'Currency')}<select id="f-ppcur"><option>USD</option><option>EUR</option><option>BRL</option><option>MXN</option><option>GBP</option></select></label>
+          </div>
+          <div data-t="crypto" hidden class="stack">
+            <div class="grid3">
+              <label>{L('Moneda', 'Coin')}<select id="f-coin"><option value="bitcoin">Bitcoin</option><option value="ethereum">Ethereum</option><option value="litecoin">Litecoin</option><option value="dogecoin">Dogecoin</option><option value="solana">Solana</option></select></label>
+              <label>{L('Monto (opcional)', 'Amount (optional)')}<input type="number" step="any" id="f-camt" /></label>
+            </div>
+            <label>{L('Dirección de la billetera', 'Wallet address')}<input type="text" id="f-caddr" class="mono" /></label>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="sec-batch" hidden>
+        <h3>{L('Lote', 'Batch')}</h3>
+        <p class="hint">{L('Un contenido por línea. Opcional: "nombre, contenido" para nombrar cada archivo. Se usa el diseño actual.', 'One item per line. Optional: "name, content" to name each file. Uses the current design.')}</p>
+        <textarea id="b-in" rows="8" placeholder={'https://fabrictd.com\nmenu, https://example.com/menu\nwifi-casa, WIFI:T:WPA;S:Casa;P:clave;;'}></textarea>
+        <div class="row">
+          <label class="sz">{L('Formato', 'Format')}<select id="b-fmt"><option value="png">PNG</option><option value="svg">SVG</option></select></label>
+          <button class="btn primary" type="button" id="b-go">{L('Descargar ZIP', 'Download ZIP')}</button>
+          <span class="hint" id="b-info"></span>
+        </div>
+      </section>
+
+      <!-- PRESETS -->
+      <section class="card">
+        <h3>{L('Estilos', 'Presets')}</h3>
+        <div class="presets" id="presets"></div>
+      </section>
+
+      <!-- SHAPES -->
+      <section class="card">
+        <h3>{L('Puntos', 'Dots')}</h3>
+        <div class="picks" data-pick="dots">{dots.map(([v, n], i) => <button type="button" data-value={v} title={n} aria-label={n} aria-pressed={i === 0 ? 'true' : 'false'}></button>)}</div>
+        <h3>{L('Marco de los ojos', 'Eye frame')}</h3>
+        <div class="picks" data-pick="eye">{eyes.map(([v, n], i) => <button type="button" data-value={v} title={n} aria-label={n} aria-pressed={i === 0 ? 'true' : 'false'}></button>)}</div>
+        <h3>{L('Centro de los ojos', 'Eye ball')}</h3>
+        <div class="picks" data-pick="pupil">{pupils.map(([v, n], i) => <button type="button" data-value={v} title={n} aria-label={n} aria-pressed={i === 0 ? 'true' : 'false'}></button>)}</div>
+      </section>
+
+      <!-- COLOURS -->
+      <section class="card stack">
+        <h3>{L('Colores', 'Colours')}</h3>
+        <div class="seg" id="c-type"><button type="button" data-value="solid" aria-pressed="true">{L('Sólido', 'Solid')}</button><button type="button" data-value="linear" aria-pressed="false">{L('Degradado lineal', 'Linear gradient')}</button><button type="button" data-value="radial" aria-pressed="false">{L('Degradado radial', 'Radial gradient')}</button></div>
+        <div class="row colors">
+          <label>{L('Color', 'Colour')}<span class="sw"><input type="color" id="c-1" value="#111111" /><input type="text" class="hex" data-for="c-1" value="#111111" /></span></label>
+          <label id="c-2-w" hidden>{L('Color 2', 'Colour 2')}<span class="sw"><input type="color" id="c-2" value="#e2531b" /><input type="text" class="hex" data-for="c-2" value="#e2531b" /></span></label>
+          <label id="c-ang-w" hidden><span class="label-row">{L('Ángulo', 'Angle')}<span class="mono faint" id="c-ang-v">45°</span></span><input type="range" id="c-ang" min="0" max="360" value="45" /></label>
+        </div>
+        <div class="row colors">
+          <label>{L('Fondo', 'Background')}<span class="sw"><input type="color" id="c-bg" value="#ffffff" /><input type="text" class="hex" data-for="c-bg" value="#ffffff" /></span></label>
+          <label class="check end"><input type="checkbox" id="c-transp" />{L('Transparente', 'Transparent')}</label>
+        </div>
+        <label class="check"><input type="checkbox" id="c-eyes" />{L('Color distinto para los ojos', 'Different colour for the eyes')}</label>
+        <div class="row colors" id="c-eyes-w" hidden>
+          <label>{L('Marco', 'Frame')}<span class="sw"><input type="color" id="c-eye" value="#e2531b" /><input type="text" class="hex" data-for="c-eye" value="#e2531b" /></span></label>
+          <label>{L('Centro', 'Ball')}<span class="sw"><input type="color" id="c-pupil" value="#111111" /><input type="text" class="hex" data-for="c-pupil" value="#111111" /></span></label>
+        </div>
+      </section>
+
+      <!-- LOGO -->
+      <section class="card stack">
+        <h3>Logo</h3>
+        <div class="row">
+          <input type="file" id="l-file" accept="image/*" hidden />
+          <button class="btn" type="button" id="l-btn">{L('Subir imagen', 'Upload image')}</button>
+          <button class="btn ghost" type="button" id="l-paste">{L('Pegar', 'Paste')}</button>
+          <div class="logo-presets" id="l-presets"></div>
+          <button class="btn ghost sm" type="button" id="l-rm" hidden>{L('Quitar', 'Remove')}</button>
+        </div>
+        <div class="grid3" id="l-opts" hidden>
+          <label><span class="label-row">{L('Tamaño', 'Size')}<span class="mono faint" id="l-size-v">22%</span></span><input type="range" id="l-size" min="10" max="34" value="22" /></label>
+          <label class="check end"><input type="checkbox" id="l-pad" checked />{L('Despejar puntos detrás', 'Clear dots behind')}</label>
+        </div>
+      </section>
+
+      <!-- FRAME -->
+      <section class="card stack">
+        <h3>{L('Marco', 'Frame')}</h3>
+        <div class="picks wide" data-pick="frame">{frames.map(([v, n], i) => <button type="button" data-value={v} title={n} aria-label={n} aria-pressed={i === 0 ? 'true' : 'false'}><i></i><span>{n}</span></button>)}</div>
+        <div class="stack" id="fr-opts" hidden>
+          <label>{L('Texto', 'Text')}<input type="text" id="fr-text" value={L('ESCANEAME', 'SCAN ME')} maxlength="28" /></label>
+          <div class="row colors">
+            <label>{L('Color del marco', 'Frame colour')}<span class="sw"><input type="color" id="fr-c" value="#111111" /><input type="text" class="hex" data-for="fr-c" value="#111111" /></span></label>
+            <label>{L('Color del texto', 'Text colour')}<span class="sw"><input type="color" id="fr-tc" value="#ffffff" /><input type="text" class="hex" data-for="fr-tc" value="#ffffff" /></span></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADVANCED -->
+      <section class="card stack">
+        <h3>{L('Avanzado', 'Advanced')}</h3>
+        <div class="grid3">
+          <label>{L('Corrección de errores', 'Error correction')}<select id="a-ecc"><option value="L">L · 7%</option><option value="M" selected>M · 15%</option><option value="Q">Q · 25%</option><option value="H">H · 30%</option></select></label>
+          <label><span class="label-row">{L('Margen', 'Quiet zone')}<span class="mono faint" id="a-margin-v">3</span></span><input type="range" id="a-margin" min="0" max="10" value="3" /></label>
+        </div>
+      </section>
+    </div>
+
+    <!-- PREVIEW -->
+    <aside class="qr-prev">
+      <div class="stage" id="stage"><div id="qr-out"></div></div>
+      <div class="scan" id="scan" data-state="wait"><i></i><span></span></div>
+      <div class="dl">
+        <label class="sz">{L('Tamaño', 'Size')}<select id="d-size"><option value="512">512 px</option><option value="1024" selected>1024 px</option><option value="2048">2048 px</option><option value="4096">4096 px</option></select></label>
+        <div class="row">
+          <button class="btn primary" type="button" data-dl="png">PNG</button>
+          <button class="btn" type="button" data-dl="svg">SVG</button>
+          <button class="btn" type="button" data-dl="jpeg">JPG</button>
+          <button class="btn" type="button" data-dl="webp">WebP</button>
+          <button class="btn ghost" type="button" id="d-copy" title={L('Copiar imagen', 'Copy image')}>{L('Copiar', 'Copy')}</button>
+        </div>
+      </div>
+      <dl class="info">
+        <dt>{L('Versión', 'Version')}</dt><dd id="i-ver">–</dd>
+        <dt>{L('Módulos', 'Modules')}</dt><dd id="i-mod">–</dd>
+        <dt>{L('Contenido', 'Payload')}</dt><dd id="i-bytes">–</dd>
+        <dt>{L('Contraste', 'Contrast')}</dt><dd id="i-contrast">–</dd>
+      </dl>
+      <p class="payload mono" id="qr-payload"></p>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .qr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 20px; align-items: start; }
+  @media (max-width: 1080px) { .qr-grid { grid-template-columns: 1fr; } .qr-prev { order: -1; position: static !important; } }
+  .qr-ctrl { display: grid; gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .card h3:not(:first-child) { margin-top: 18px; }
+  .end { align-self: end; padding-bottom: 10px; }
+
+  .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 16px; }
+  .types button { display: grid; justify-items: center; gap: 5px; padding: 10px 4px 8px; font: inherit; font-size: 12px; font-weight: 500; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; transition: border-color .12s, color .12s; }
+  :global([data-theme='dark']) .types button { background: var(--sunk); }
+  .types button:hover { color: var(--ink); border-color: var(--line-2); }
+  .types svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .types button[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, transparent); }
+
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+  .presets :global(button), .picks button { position: relative; aspect-ratio: 1; padding: 7px; background: #fff; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; display: grid; place-items: center; transition: border-color .12s, transform .12s; }
+  .presets :global(button:hover), .picks button:hover { border-color: var(--line-2); transform: translateY(-1px); }
+  .presets :global(button[aria-pressed='true']), .picks button[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 35%, transparent); }
+  .presets :global(svg), .picks :global(svg) { width: 100%; height: 100%; display: block; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 7px; }
+  .picks.wide { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .picks.wide button { aspect-ratio: auto; padding: 8px; gap: 6px; color: #333; font: 500 12px var(--font); }
+  .picks.wide i { display: block; width: 100%; height: 64px; }
+  .picks.wide i :global(svg) { width: 100%; height: 100%; }
+
+  .colors label { min-width: 150px; }
+  .sw { display: flex; gap: 6px; }
+  .sw .hex { width: 100px; font-family: var(--mono); font-size: 13px; text-transform: lowercase; }
+  .logo-presets { display: flex; gap: 6px; }
+  .logo-presets :global(button) { width: 36px; height: 36px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .logo-presets :global(button:hover) { border-color: var(--line-2); }
+  .sz { display: flex; align-items: center; gap: 8px; }
+  .sz select { width: auto; }
+
+  .qr-prev { position: sticky; top: 72px; display: grid; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .stage { display: grid; place-items: center; padding: 20px; border-radius: 10px; min-height: 280px; background: repeating-conic-gradient(var(--sunk) 0 25%, transparent 0 50%) 0 0 / 18px 18px; }
+  #qr-out { width: 100%; max-width: 330px; }
+  #qr-out :global(svg) { width: 100%; height: auto; display: block; filter: drop-shadow(0 6px 24px rgb(0 0 0 / .18)); }
+  .scan { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+  .scan i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+  .scan[data-state='ok'] { color: var(--ok); } .scan[data-state='ok'] i { background: var(--ok); }
+  .scan[data-state='bad'] { color: var(--bad); } .scan[data-state='bad'] i { background: var(--bad); }
+  .dl { display: grid; gap: 10px; }
+  .dl .row .btn { flex: 1; }
+  .info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px 10px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .info dt { font-size: 11px; color: var(--ink-3); grid-row: 1; }
+  .info dd { margin: 0; font: 500 13px var(--mono); grid-row: 2; }
+  .payload { margin: 0; font-size: 11.5px; color: var(--ink-3); white-space: pre-wrap; word-break: break-all; max-height: 4.6em; overflow: hidden; }
+</style>
+
+<script>
+  import jsQR from 'jsqr';
+  import { zipSync, strToU8 } from 'fflate';
+  import { renderQr, rasterize, contrast, defaultStyle, type QrStyle } from '../lib/qr-render';
+  import { $, $$, seg, tr, download, toast } from '../lib/ui';
+
+  const v = (id: string) => ($<HTMLInputElement>('#' + id)?.value ?? '').trim();
+  const ck = (id: string) => $<HTMLInputElement>('#' + id).checked;
+  const wifiEsc = (s: string) => s.replace(/([\\;,:"])/g, '\\$1');
+  const ics = (s: string) => (s ? s.replace(/[-:]/g, '') + '00' : '');
+  const socials: Record<string, string> = {
+    instagram: 'https://instagram.com/', tiktok: 'https://tiktok.com/@', x: 'https://x.com/', youtube: 'https://youtube.com/@',
+    facebook: 'https://facebook.com/', linkedin: 'https://linkedin.com/in/', github: 'https://github.com/', threads: 'https://threads.net/@',
+    bluesky: 'https://bsky.app/profile/', twitch: 'https://twitch.tv/', telegram: 'https://t.me/', spotify: 'https://open.spotify.com/user/',
+  };
+
+  let type = 'url';
+  const st: QrStyle = structuredClone(defaultStyle);
+
+  function payload(): string {
+    switch (type) {
+      case 'url': { const u = v('f-url'); return u && !/^[a-z][\w+.-]*:/i.test(u) ? 'https://' + u : u; }
+      case 'text': return v('f-text');
+      case 'wifi': { const sec = v('f-wsec'); return `WIFI:T:${sec};S:${wifiEsc(v('f-ssid'))};${sec !== 'nopass' ? `P:${wifiEsc(v('f-wpass'))};` : ''}${ck('f-whidden') ? 'H:true;' : ''};`; }
+      case 'vcard': {
+        const fn = v('f-vfirst'), ln = v('f-vlast');
+        const l = ['BEGIN:VCARD', 'VERSION:3.0', `N:${ln};${fn};;;`, `FN:${[fn, ln].filter(Boolean).join(' ')}`];
+        const add = (k: string, id: string) => v(id) && l.push(k + v(id));
+        add('ORG:', 'f-vorg'); add('TITLE:', 'f-vtitle'); add('TEL;TYPE=CELL:', 'f-vtel'); add('TEL;TYPE=WORK:', 'f-vtel2');
+        add('EMAIL:', 'f-vemail'); add('URL:', 'f-vurl'); if (v('f-vadr')) l.push(`ADR:;;${v('f-vadr')};;;;`); add('NOTE:', 'f-vnote');
+        l.push('END:VCARD'); return l.join('\n');
+      }
+      case 'whatsapp': { const m = v('f-wamsg'); return `https://wa.me/${v('f-wanum').replace(/\D/g, '')}${m ? '?text=' + encodeURIComponent(m) : ''}`; }
+      case 'email': { const p = new URLSearchParams(); if (v('f-esub')) p.set('subject', v('f-esub')); if (v('f-ebody')) p.set('body', v('f-ebody')); const q = p.toString().replace(/\+/g, '%20'); return `mailto:${v('f-eto')}${q ? '?' + q : ''}`; }
+      case 'sms': return `SMSTO:${v('f-snum')}:${v('f-smsg')}`;
+      case 'phone': return 'tel:' + v('f-tel').replace(/[^\d+]/g, '');
+      case 'geo': return ck('f-geo-maps') ? `https://maps.google.com/?q=${v('f-lat')},${v('f-lng')}` : `geo:${v('f-lat') || 0},${v('f-lng') || 0}`;
+      case 'event': return ['BEGIN:VEVENT', 'SUMMARY:' + v('f-evt'), v('f-evs') && 'DTSTART:' + ics(v('f-evs')), v('f-eve') && 'DTEND:' + ics(v('f-eve')), v('f-evl') && 'LOCATION:' + v('f-evl'), v('f-evd') && 'DESCRIPTION:' + v('f-evd'), 'END:VEVENT'].filter(Boolean).join('\n');
+      case 'social': return socials[v('f-net')] + v('f-user').replace(/^@/, '');
+      case 'paypal': return `https://paypal.me/${v('f-pp')}${v('f-ppamt') ? '/' + v('f-ppamt') + v('f-ppcur') : ''}`;
+      case 'crypto': return `${v('f-coin')}:${v('f-caddr')}${v('f-camt') ? '?amount=' + v('f-camt') : ''}`;
+    }
+    return '';
+  }
+
+  function readStyle() {
+    st.fg = { type: st.fg.type, c1: v('c-1'), c2: v('c-2'), angle: +v('c-ang') };
+    st.bg = v('c-bg'); st.transparent = ck('c-transp');
+    st.customEyes = ck('c-eyes'); st.eyeColor = v('c-eye'); st.pupilColor = v('c-pupil');
+    st.logoSize = +v('l-size') / 100; st.logoPad = ck('l-pad');
+    st.frameText = v('fr-text'); st.frameColor = v('fr-c'); st.frameTextColor = v('fr-tc');
+    st.ecc = v('a-ecc') as any; st.margin = +v('a-margin');
+  }
+
+  // ---------- render loop
+  let last = { svg: '', width: 1, height: 1 }, raf = 0, scanT = 0;
+  function update() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      readStyle();
+      const data = payload();
+      const r = renderQr(data, st, 'main');
+      last = r;
+      $('#qr-out').innerHTML = r.svg;
+      $('#qr-payload').textContent = data;
+      $('#i-ver').textContent = String(r.matrix.version);
+      $('#i-mod').textContent = `${r.matrix.n}²`;
+      $('#i-bytes').textContent = `${new TextEncoder().encode(data).length} B`;
+      const cr = st.transparent ? null : contrast(st.fg.c1, st.bg);
+      $('#i-contrast').textContent = cr ? cr.toFixed(1) + ':1' : '–';
+      $('#i-contrast').style.color = cr && cr < 3 ? 'var(--bad)' : '';
+      $('#a-margin-v').textContent = v('a-margin');
+      $('#c-ang-v').textContent = v('c-ang') + '°';
+      $('#l-size-v').textContent = v('l-size') + '%';
+      setScan('wait');
+      clearTimeout(scanT); scanT = window.setTimeout(() => verify(data), 350);
+    });
+  }
+  function setScan(state: 'wait' | 'ok' | 'bad') {
+    const el = $('#scan'); el.dataset.state = state;
+    el.querySelector('span')!.textContent = state === 'ok' ? tr('Se lee bien', 'Scans correctly') : state === 'bad' ? tr('Puede no leerse: subí el contraste, la corrección o achicá el logo', 'May not scan: raise contrast or correction, or shrink the logo') : tr('Verificando…', 'Checking…');
+  }
+  async function verify(expected: string) {
+    try {
+      const c = await rasterize(last.svg, last.width, last.height, 600, '#ffffff');
+      const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+      const res = jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
+      setScan(res && res.data === (expected || ' ') ? 'ok' : 'bad');
+    } catch { setScan('bad'); }
+  }
+
+  // ---------- content type
+  seg($('#qr-type'), (t) => { type = t; $$<HTMLElement>('#qr-fields [data-t]').forEach((el) => (el.hidden = el.dataset.t !== t)); update(); });
+  seg($('#qr-mode'), (m) => { $('#sec-single').hidden = m !== 'single'; $('#sec-batch').hidden = m !== 'batch'; });
+  $('#f-geo-me').addEventListener('click', () => navigator.geolocation?.getCurrentPosition((p) => {
+    $<HTMLInputElement>('#f-lat').value = p.coords.latitude.toFixed(6); $<HTMLInputElement>('#f-lng').value = p.coords.longitude.toFixed(6); update();
+  }));
+
+  // ---------- shape pickers with live thumbnails
+  const sample = 'https://fabrictd.com';
+  const pickers: Record<string, ReturnType<typeof seg>> = {};
+  function thumbs() {
+    $$<HTMLElement>('[data-pick]').forEach((grp) => {
+      const key = grp.dataset.pick as 'dots' | 'eye' | 'pupil' | 'frame';
+      $$<HTMLButtonElement>('button', grp).forEach((b) => {
+        const s = { ...structuredClone(defaultStyle), margin: 1, [key]: b.dataset.value, frameText: 'SCAN', logo: undefined } as QrStyle;
+        if (key === 'eye' || key === 'pupil') { s.dots = 'mini'; s.customEyes = true; s.eyeColor = '#111'; s.pupilColor = '#111'; s.fg = { ...s.fg, c1: '#c9c6bd' }; }
+        const target = key === 'frame' ? b.querySelector('i')! : b;
+        if (key !== 'frame') target.innerHTML = '';
+        const html = renderQr(key === 'frame' ? 'FTD' : sample, s, 't' + key + b.dataset.value).svg;
+        if (key === 'frame') target.innerHTML = html; else b.insertAdjacentHTML('afterbegin', html);
+      });
+      pickers[key] = seg(grp, (val) => { (st as any)[key] = val; if (key === 'frame') $('#fr-opts').hidden = val === 'none'; update(); });
+    });
+  }
+  thumbs();
+
+  // ---------- presets
+  type P = Partial<QrStyle> & { name: string };
+  const presets: P[] = [
+    { name: 'Classic' },
+    { name: 'Soft', dots: 'rounded', eye: 'rounded', pupil: 'rounded' },
+    { name: 'Dots', dots: 'dots', eye: 'circle', pupil: 'circle' },
+    { name: 'Fluid', dots: 'fluid', eye: 'squircle', pupil: 'circle' },
+    { name: 'Classy', dots: 'classy', eye: 'leaf', pupil: 'leaf' },
+    { name: 'Ember', dots: 'rounded', eye: 'squircle', pupil: 'rounded', fg: { type: 'linear', c1: '#ff6a33', c2: '#b8164a', angle: 45 } },
+    { name: 'Ocean', dots: 'dots', eye: 'rounded', pupil: 'circle', fg: { type: 'linear', c1: '#0f6bd8', c2: '#13b8a6', angle: 120 } },
+    { name: 'Forest', dots: 'classy', eye: 'leaf', pupil: 'leaf', fg: { type: 'solid', c1: '#1d5e3a', c2: '#1d5e3a', angle: 0 }, bg: '#f2f7ee' },
+    { name: 'Grape', dots: 'fluid', eye: 'circle', pupil: 'circle', fg: { type: 'radial', c1: '#7c3aed', c2: '#2e1065', angle: 0 } },
+    { name: 'Night', dots: 'rounded', eye: 'rounded', pupil: 'circle', fg: { type: 'solid', c1: '#f5f5f0', c2: '#f5f5f0', angle: 0 }, bg: '#111113' },
+    { name: 'Diamond', dots: 'diamond', eye: 'shield', pupil: 'diamond', fg: { type: 'solid', c1: '#0b3d91', c2: '#0b3d91', angle: 0 } },
+    { name: 'Candy', dots: 'blob', eye: 'dotted', pupil: 'star', fg: { type: 'linear', c1: '#ff4fa3', c2: '#ffb200', angle: 90 } },
+    { name: 'Bars', dots: 'vbars', eye: 'rounded', pupil: 'rounded', fg: { type: 'solid', c1: '#222', c2: '#222', angle: 0 } },
+    { name: 'Stars', dots: 'star', eye: 'circle', pupil: 'star', fg: { type: 'linear', c1: '#f59e0b', c2: '#dc2626', angle: 160 } },
+  ];
+  const pw = $('#presets');
+  presets.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.title = p.name; b.setAttribute('aria-label', p.name); b.setAttribute('aria-pressed', String(i === 0));
+    const s = { ...structuredClone(defaultStyle), ...p, margin: 1 } as QrStyle;
+    b.innerHTML = renderQr(sample, s, 'p' + i).svg;
+    if (p.bg) b.style.background = p.bg;
+    b.addEventListener('click', () => {
+      $$('button', pw).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      applyPreset(p);
+    });
+    pw.append(b);
+  });
+  const setColor = (id: string, val: string) => { $<HTMLInputElement>('#' + id).value = val; const h = document.querySelector<HTMLInputElement>(`.hex[data-for="${id}"]`); if (h) h.value = val; };
+  function applyPreset(p: P) {
+    const d = { ...defaultStyle, ...p };
+    pickers.dots.set(d.dots); pickers.eye.set(d.eye); pickers.pupil.set(d.pupil);
+    ctype.set(d.fg.type);
+    setColor('c-1', d.fg.c1); setColor('c-2', d.fg.c2); $<HTMLInputElement>('#c-ang').value = String(d.fg.angle);
+    setColor('c-bg', d.bg); $<HTMLInputElement>('#c-eyes').checked = false; $('#c-eyes-w').hidden = true;
+    if (p.bg && p.bg !== '#ffffff') { setColor('fr-c', d.fg.c1); setColor('fr-tc', d.bg); }
+    update();
+  }
+
+  // ---------- colours
+  const ctype = seg($('#c-type'), (t) => { st.fg.type = t as any; $('#c-2-w').hidden = t === 'solid'; $('#c-ang-w').hidden = t !== 'linear'; update(); });
+  $$<HTMLInputElement>('input[type=color]').forEach((c) => c.addEventListener('input', () => { const h = document.querySelector<HTMLInputElement>(`.hex[data-for="${c.id}"]`); if (h) h.value = c.value; }));
+  $$<HTMLInputElement>('.hex').forEach((h) => h.addEventListener('input', () => { if (/^#[0-9a-f]{6}$/i.test(h.value)) { $<HTMLInputElement>('#' + h.dataset.for).value = h.value.toLowerCase(); update(); } }));
+  $('#c-eyes').addEventListener('change', () => { $('#c-eyes-w').hidden = !ck('c-eyes'); });
+
+  // ---------- logo
+  const lf = $<HTMLInputElement>('#l-file');
+  function setLogo(src?: string) {
+    st.logo = src; $('#l-rm').hidden = !src; $('#l-opts').hidden = !src;
+    if (src) $<HTMLSelectElement>('#a-ecc').value = 'H';
+    update();
+  }
+  const readFile = (f: Blob) => { const r = new FileReader(); r.onload = () => setLogo(r.result as string); r.readAsDataURL(f); };
+  $('#l-btn').addEventListener('click', () => lf.click());
+  lf.addEventListener('change', () => { if (lf.files?.[0]) readFile(lf.files[0]); lf.value = ''; });
+  $('#l-rm').addEventListener('click', () => setLogo());
+  $('#l-paste').addEventListener('click', async () => {
+    try { for (const it of await navigator.clipboard.read()) { const t = it.types.find((x) => x.startsWith('image/')); if (t) return readFile(await it.getType(t)); } toast(tr('No hay imagen en el portapapeles', 'No image in clipboard')); }
+    catch { toast(tr('No se pudo leer el portapapeles', 'Could not read clipboard')); }
+  });
+  // built-in brand-neutral icons as quick logos
+  const quick: [string, string][] = [
+    ['WiFi', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#111"/><path d="M4 10a12 12 0 0 1 16 0M6.8 13a8 8 0 0 1 10.4 0M9.6 16a4 4 0 0 1 4.8 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.1" fill="#fff"/></svg>'],
+    ['Link', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#111"/><path d="M10.5 13.5a3.2 3.2 0 0 0 4.6 0l2.3-2.3a3.2 3.2 0 0 0-4.6-4.6l-.8.8M13.5 10.5a3.2 3.2 0 0 0-4.6 0l-2.3 2.3a3.2 3.2 0 0 0 4.6 4.6l.8-.8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'],
+    ['Mail', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#111"/><path d="M5.5 7.5h13v9h-13zM5.5 8l6.5 5 6.5-5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>'],
+    ['Pin', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#e2531b"/><path d="M12 19s-5-4.4-5-8.5a5 5 0 0 1 10 0C17 14.6 12 19 12 19z" fill="#fff"/><circle cx="12" cy="10.5" r="1.8" fill="#e2531b"/></svg>'],
+  ];
+  quick.forEach(([n, svg]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.title = n; b.innerHTML = svg;
+    b.addEventListener('click', () => setLogo('data:image/svg+xml;base64,' + btoa(svg)));
+    $('#l-presets').append(b);
+  });
+
+  // ---------- downloads
+  const exportName = () => 'qr-' + type;
+  async function blobFor(ext: string, svg = last.svg, w = last.width, h = last.height): Promise<Blob> {
+    if (ext === 'svg') return new Blob([svg], { type: 'image/svg+xml' });
+    const c = await rasterize(svg, w, h, +v('d-size'), ext === 'jpeg' || st.transparent === false ? undefined : undefined);
+    const fill = ext === 'jpeg' ? (() => { const x = document.createElement('canvas'); x.width = c.width; x.height = c.height; const g = x.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, x.width, x.height); g.drawImage(c, 0, 0); return x; })() : c;
+    return new Promise((res) => fill.toBlob((b) => res(b!), 'image/' + ext, .95));
+  }
+  $$<HTMLButtonElement>('[data-dl]').forEach((b) => b.addEventListener('click', async () => {
+    const ext = b.dataset.dl!;
+    download(await blobFor(ext), `${exportName()}.${ext === 'jpeg' ? 'jpg' : ext}`);
+  }));
+  $('#d-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobFor('png') })]); toast(tr('Imagen copiada', 'Image copied')); }
+    catch { toast(tr('Tu navegador no permite copiar imágenes', 'Your browser cannot copy images')); }
+  });
+
+  // ---------- batch
+  $('#b-go').addEventListener('click', async () => {
+    readStyle();
+    const lines = v('b-in').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return;
+    const fmt = v('b-fmt'), files: Record<string, Uint8Array> = {}, used = new Set<string>();
+    for (let i = 0; i < lines.length; i++) {
+      $('#b-info').textContent = `${i + 1}/${lines.length}`;
+      const m = lines[i].match(/^([\w\- ]{1,40}),\s*(.+)$/);
+      const data = m && !/^[a-z]+:\/\//i.test(lines[i]) ? m[2] : lines[i];
+      let name = (m && data !== lines[i] ? m[1] : `qr-${String(i + 1).padStart(3, '0')}`).replace(/\s+/g, '-');
+      while (used.has(name)) name += '_'; used.add(name);
+      const r = renderQr(data, st, 'b' + i);
+      files[`${name}.${fmt}`] = fmt === 'svg' ? strToU8(r.svg) : new Uint8Array(await (await blobFor('png', r.svg, r.width, r.height)).arrayBuffer());
+    }
+    download(new Blob([zipSync(files) as BlobPart], { type: 'application/zip' }), 'qr-codes.zip');
+    $('#b-info').textContent = tr(`${lines.length} códigos listos`, `${lines.length} codes ready`);
+  });
+
+  document.querySelector('.qrt')!.addEventListener('input', (e) => { if (!(e.target as HTMLElement).closest('#sec-batch')) update(); });
+  document.querySelector('.qrt')!.addEventListener('change', (e) => { if (!(e.target as HTMLElement).closest('#sec-batch')) update(); });
+  update();
+</script>

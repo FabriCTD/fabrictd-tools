@@ -1,0 +1,66 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="hero-c" id="c-swatch">
+    <input type="color" id="c-pick" value="#e2531b" aria-label={L('Elegir color', 'Pick colour')} />
+    <input type="text" id="c-in" value="#e2531b" spellcheck="false" placeholder="#ff6a33, rgb(…), hsl(…), oklch(…), tomato" />
+    <button class="btn" type="button" id="c-eye" hidden>{L('Gotero', 'Eyedropper')}</button>
+  </div>
+  <p class="err" id="c-err"></p>
+  <div class="fmts" id="c-fmts"></div>
+  <div class="grid2">
+    <div class="panel"><h3 class="h">{L('Tonos', 'Tints & shades')}</h3><div class="strip" id="c-shades"></div></div>
+    <div class="panel"><h3 class="h">{L('Contraste', 'Contrast')}</h3><div class="ct" id="c-ct"></div></div>
+  </div>
+</div>
+<style>
+  .hero-c { display: flex; gap: 12px; align-items: center; padding: 22px; border-radius: 14px; transition: background .15s; }
+  .hero-c input[type='color'] { width: 64px; height: 64px; border-radius: 12px; border: 3px solid rgb(255 255 255 / .6); }
+  .hero-c input[type='text'] { flex: 1; font: 500 20px var(--mono); background: rgb(255 255 255 / .85) !important; color: #111; border: 0; }
+  .fmts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+  .fmts :global(button) { display: grid; gap: 2px; text-align: left; padding: 10px 13px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+  .fmts :global(button:hover) { border-color: var(--accent); }
+  .fmts :global(small) { font-size: 11px; color: var(--ink-3); font-weight: 600; letter-spacing: .05em; }
+  .fmts :global(code) { font: 14px var(--mono); }
+  .h { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .strip { display: grid; grid-template-columns: repeat(11, 1fr); border-radius: 8px; overflow: hidden; }
+  .strip :global(button) { aspect-ratio: 1/1.6; border: 0; cursor: pointer; font: 10px var(--mono); display: grid; align-items: end; padding-bottom: 4px; }
+  .ct { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ct :global(div) { padding: 14px; border-radius: 8px; display: grid; gap: 4px; font-size: 13px; }
+  .ct :global(b) { font-size: 22px; }
+</style>
+<script>
+  import { $, copy, tr } from '../lib/ui';
+  import { parse, formats, toHex, rgbToOklch, oklchToRgb, contrast, apca, type RGB } from '../lib/color';
+  const inp = $<HTMLInputElement>('#c-in'), pick = $<HTMLInputElement>('#c-pick');
+  if ('EyeDropper' in window) { $('#c-eye').hidden = false; $('#c-eye').addEventListener('click', async () => { try { const r = await new (window as any).EyeDropper().open(); inp.value = r.sRGBHex; run(); } catch {} }); }
+  function run() {
+    const c = parse(inp.value);
+    $('#c-err').textContent = c ? '' : tr('No reconozco ese color.', 'Unrecognised colour.');
+    if (!c) return;
+    const hex = toHex(c); pick.value = hex;
+    $('#c-swatch').style.background = hex;
+    $('#c-fmts').innerHTML = '';
+    Object.entries(formats(c)).forEach(([k, v]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<small>${k}</small><code>${v}</code>`;
+      b.addEventListener('click', () => copy(v)); $('#c-fmts').append(b);
+    });
+    const [Lc, C, H] = rgbToOklch(c);
+    $('#c-shades').innerHTML = '';
+    for (let i = 0; i <= 10; i++) {
+      const l = .97 - i * .087; const s = toHex(oklchToRgb(l, C * (1 - Math.abs(l - Lc) * .6), H));
+      const b = document.createElement('button'); b.style.background = s; b.style.color = l > .6 ? '#000a' : '#fffa'; b.textContent = s.slice(1); b.title = s;
+      b.addEventListener('click', () => { inp.value = s; run(); }); $('#c-shades').append(b);
+    }
+    const W: RGB = [1, 1, 1], K: RGB = [0, 0, 0];
+    const box = (fg: RGB, bg: RGB) => { const r = contrast(fg, bg); const pass = r >= 7 ? 'AAA' : r >= 4.5 ? 'AA' : r >= 3 ? 'AA Large' : '✗'; return `<div style="background:${toHex(bg)};color:${toHex(fg)}"><b>${r.toFixed(2)}:1</b><span>WCAG ${pass} · APCA ${Math.round(Math.abs(apca(fg, bg)))}</span></div>`; };
+    $('#c-ct').innerHTML = box(c, W) + box(c, K) + box(W, c) + box(K, c);
+  }
+  inp.addEventListener('input', run);
+  pick.addEventListener('input', () => { inp.value = pick.value; run(); });
+  run();
+</script>

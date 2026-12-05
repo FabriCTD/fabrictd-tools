@@ -1,0 +1,42 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <label>JWT<textarea id="w-in" rows="5" spellcheck="false" placeholder="eyJhbGciOi…"></textarea></label>
+  <p class="err" id="w-err"></p>
+  <div class="panel" id="w-claims" hidden><dl class="kv" id="w-kv"></dl></div>
+  <div class="grid2">
+    <div class="label"><div class="label-row">Header<button class="btn sm" type="button" data-copy="#w-h">{L('Copiar', 'Copy')}</button></div><pre class="out" id="w-h"></pre></div>
+    <div class="label"><div class="label-row">Payload<button class="btn sm" type="button" data-copy="#w-p">{L('Copiar', 'Copy')}</button></div><pre class="out" id="w-p"></pre></div>
+  </div>
+  <p class="hint">{L('La firma no se verifica: eso requiere la clave secreta.', 'The signature is not verified: that requires the secret key.')}</p>
+</div>
+<style>pre { margin: 0; min-height: 160px; }</style>
+<script>
+  import { $, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  const dec = (s: string) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0))));
+  const NAMES: Record<string, [string, string]> = { iss: ['Emisor', 'Issuer'], sub: ['Sujeto', 'Subject'], aud: ['Audiencia', 'Audience'], exp: ['Expira', 'Expires'], nbf: ['Válido desde', 'Not before'], iat: ['Emitido', 'Issued at'], jti: ['ID', 'JWT ID'] };
+  $('#w-in').addEventListener('input', () => {
+    const t = $<HTMLTextAreaElement>('#w-in').value.trim();
+    $('#w-err').textContent = ''; $('#w-claims').hidden = true; $('#w-h').textContent = ''; $('#w-p').textContent = '';
+    if (!t) return;
+    try {
+      const [h, p] = t.split('.');
+      const H = dec(h), P = dec(p);
+      $('#w-h').textContent = JSON.stringify(H, null, 2);
+      $('#w-p').textContent = JSON.stringify(P, null, 2);
+      const rows: string[] = [`<dt>${tr('Algoritmo', 'Algorithm')}</dt><dd>${H.alg ?? '–'}</dd><span></span>`];
+      for (const k of Object.keys(NAMES)) if (P[k] !== undefined) {
+        let v = String(P[k]);
+        if (['exp', 'nbf', 'iat'].includes(k)) { const d = new Date(P[k] * 1000); v = `${d.toLocaleString()} (${P[k]})`; }
+        rows.push(`<dt>${tr(...NAMES[k])}</dt><dd>${v}</dd><span></span>`);
+      }
+      if (P.exp) { const ok = P.exp * 1000 > Date.now(); rows.push(`<dt>${tr('Estado', 'Status')}</dt><dd style="color:var(--${ok ? 'ok' : 'bad'})">${ok ? tr('Vigente', 'Valid') : tr('Expirado', 'Expired')}</dd><span></span>`); }
+      $('#w-kv').innerHTML = rows.join(''); $('#w-claims').hidden = false;
+    } catch { $('#w-err').textContent = tr('No es un JWT válido.', 'Not a valid JWT.'); }
+  });
+</script>

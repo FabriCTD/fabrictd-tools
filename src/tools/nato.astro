@@ -1,0 +1,45 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel row">
+    <input type="text" id="n-in" value="FabriCTD" style="max-width:420px" />
+    <div class="seg" id="n-alpha"><button type="button" data-value="nato" aria-pressed="true">OTAN / ICAO</button><button type="button" data-value="din" aria-pressed="false">DIN 5009</button><button type="button" data-value="es" aria-pressed="false">{L('Español', 'Spanish')}</button></div>
+    <button class="btn sm" type="button" data-copy="#n-out">{L('Copiar', 'Copy')}</button>
+  </div>
+  <div class="out" id="n-out" hidden></div>
+  <div class="cards" id="n-cards"></div>
+</div>
+<style>
+  .cards { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cards :global(div) { display: grid; gap: 2px; min-width: 92px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .cards :global(b) { font: 600 24px var(--mono); color: var(--accent); } .cards :global(span) { font-size: 14px; }
+  .cards :global(.gap) { min-width: 20px; padding: 0; border: 0; background: none; }
+</style>
+<script>
+  import { $, seg, wireCopy } from '../lib/ui';
+  wireCopy();
+  const NATO = 'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu'.split(' ');
+  const DIN = 'Anton Berta Cäsar Dora Emil Friedrich Gustav Heinrich Ida Julius Kaufmann Ludwig Martha Nordpol Otto Paula Quelle Richard Samuel Theodor Ulrich Viktor Wilhelm Xanthippe Ypsilon Zacharias'.split(' ');
+  const ES = 'Antonio Barcelona Carmen Dolores Enrique Francia Gerona Historia Inés José Kilo Lorenzo Madrid Navarra Oviedo París Querido Ramón Sábado Tarragona Ulises Valencia Washington Xilófono Yegua Zaragoza'.split(' ');
+  const NUM = 'Zero One Two Three Four Five Six Seven Eight Nine'.split(' ');
+  let alpha = 'nato';
+  function run() {
+    const list = alpha === 'din' ? DIN : alpha === 'es' ? ES : NATO;
+    const s = $<HTMLInputElement>('#n-in').value;
+    const parts = [...s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')].map((c) => {
+      const i = c.charCodeAt(0) - 65;
+      if (i >= 0 && i < 26) return [c, list[i]];
+      if (/\d/.test(c)) return [c, NUM[+c]];
+      return [c, c === ' ' ? '' : c];
+    });
+    $('#n-out').textContent = parts.map((p) => p[1]).filter(Boolean).join(' ');
+    $('#n-cards').innerHTML = parts.map(([c, w]) => (c === ' ' ? '<div class="gap"></div>' : `<div><b>${c.replace(/</g, '&lt;')}</b><span>${w.replace(/</g, '&lt;')}</span></div>`)).join('');
+  }
+  seg($('#n-alpha'), (a) => { alpha = a; run(); });
+  $('#n-in').addEventListener('input', run);
+  run();
+</script>

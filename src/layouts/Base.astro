@@ -1,0 +1,86 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Sidebar from '../components/Sidebar.astro';
+import Palette from '../components/Palette.astro';
+import { type Lang, t, href, REPO } from '../i18n';
+
+interface Props { lang: Lang; title: string; description?: string; path?: string }
+const { lang, title, description = t(lang).tagline, path = '' } = Astro.props;
+const site = 'https://fabrictd.com';
+const esUrl = site + '/' + path;
+const enUrl = site + '/en' + (path ? '/' + path : '');
+const canonical = lang === 'es' ? esUrl : enUrl;
+---
+<!doctype html>
+<html lang={lang} data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonical} />
+  <link rel="alternate" hreflang="es" href={esUrl} />
+  <link rel="alternate" hreflang="en" href={enUrl} />
+  <link rel="alternate" hreflang="x-default" href={esUrl} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0c0c0d" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonical} />
+  <meta name="twitter:card" content="summary" />
+  <script is:inline>
+    (() => {
+      const s = localStorage.getItem('ftd:theme');
+      const d = s ? s === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = d ? 'dark' : 'light';
+    })();
+  </script>
+</head>
+<body>
+  <div class="app">
+    <Sidebar lang={lang} current={path || undefined} />
+    <div class="main">
+      <Header lang={lang} path={path}><slot name="top" /></Header>
+      <main><slot /></main>
+      <footer class="ftr">
+        <span>{t(lang).footer}</span>
+        <nav>
+          <a href={href(lang, 'legal')}>{t(lang).legal}</a>
+          <a href={REPO} target="_blank" rel="noopener">GitHub</a>
+          <span class="faint">{t(lang).builtWith}</span>
+        </nav>
+      </footer>
+    </div>
+  </div>
+  <Palette lang={lang} />
+  <script>
+    import { registerSW } from 'virtual:pwa-register';
+    import { autoEnhance } from '../lib/enhance';
+    import { initContextMenu } from '../lib/ctxmenu';
+    registerSW({ immediate: true });
+    autoEnhance();
+    initContextMenu();
+  </script>
+</body>
+</html>
+
+<style>
+  .app { display: grid; grid-template-columns: 252px minmax(0, 1fr); min-height: 100dvh; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  main { flex: 1; }
+  main { padding-bottom: 64px; }
+  /* Pinned to the bottom of the viewport; content scrolls underneath. */
+  .ftr {
+    position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px;
+    padding: 9px 28px calc(9px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--ink-2);
+    border-top: 1px solid var(--line); background: color-mix(in oklab, var(--bg) 82%, transparent); backdrop-filter: blur(12px) saturate(1.4);
+  }
+  .ftr nav { display: flex; gap: 16px; align-items: center; }
+  .ftr a { color: inherit; text-decoration: none; } .ftr a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 900px) { .app { grid-template-columns: 1fr; } .ftr { padding-inline: 16px; } }
+  @media (max-width: 560px) { .ftr { justify-content: center; text-align: center; } .ftr .faint { display: none; } }
+</style>

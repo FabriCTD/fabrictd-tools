@@ -1,0 +1,49 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel stack">
+    <output class="out big" id="pp-out"></output>
+    <div class="row">
+      <button class="btn primary" type="button" id="pp-gen">{L('Generar', 'Generate')}</button>
+      <button class="btn" type="button" data-copy="#pp-out">{L('Copiar', 'Copy')}</button>
+      <span class="hint" id="pp-info"></span>
+    </div>
+  </div>
+  <div class="panel grid3">
+    <label><span class="label-row">{L('Palabras', 'Words')}<b class="mono" id="pp-n-v">5</b></span><input type="range" id="pp-n" min="3" max="12" value="5" /></label>
+    <label>{L('Separador', 'Separator')}<select id="pp-sep"><option value="-">guion -</option><option value=" ">{L('espacio', 'space')}</option><option value=".">.</option><option value="_">_</option><option value="">{L('ninguno', 'none')}</option></select></label>
+    <label>{L('Idioma', 'Language')}<select id="pp-lang"><option value="es" selected={es}>Español</option><option value="en" selected={!es}>English</option></select></label>
+    <label class="check"><input type="checkbox" id="pp-cap" checked />{L('Mayúscula inicial', 'Capitalize')}</label>
+    <label class="check"><input type="checkbox" id="pp-num" checked />{L('Agregar número', 'Add number')}</label>
+    <label class="check"><input type="checkbox" id="pp-sym" />{L('Agregar símbolo', 'Add symbol')}</label>
+  </div>
+</div>
+<script>
+  import { $, $$, rand, wireCopy, persist } from '../lib/ui';
+  import { entropyInfo } from '../lib/entropy';
+  import { en, es } from '../lib/words';
+  const g = (id: string) => $<HTMLInputElement>('#' + id);
+  wireCopy();
+  persist('passphrase', $$<HTMLInputElement>('.tool input, .tool select'));
+  function gen() {
+    const list = g('pp-lang').value === 'en' ? en : es;
+    const n = +g('pp-n').value; $('#pp-n-v').textContent = String(n);
+    const words = Array.from({ length: n }, () => {
+      const w = list[rand(list.length)];
+      return g('pp-cap').checked ? w[0].toUpperCase() + w.slice(1) : w;
+    });
+    let bits = n * Math.log2(list.length);
+    if (g('pp-num').checked) { words[rand(n)] += rand(10); bits += Math.log2(10 * n); }
+    if (g('pp-sym').checked) { const s = '!@#$%&*?'; words[rand(n)] += s[rand(s.length)]; bits += Math.log2(8 * n); }
+    $('#pp-out').textContent = words.join(g('pp-sep').value);
+    const e = entropyInfo(bits);
+    $('#pp-info').textContent = `≈ ${Math.round(bits)} bits · ${e.label}`;
+  }
+  document.querySelector('.tool')!.addEventListener('input', gen);
+  $('#pp-gen').addEventListener('click', gen);
+  gen();
+</script>

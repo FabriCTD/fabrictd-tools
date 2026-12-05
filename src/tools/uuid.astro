@@ -1,0 +1,61 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel row">
+    <div class="seg" id="u-type"><button type="button" data-value="v4" aria-pressed="true">UUID v4</button><button type="button" data-value="v7" aria-pressed="false">UUID v7</button><button type="button" data-value="ulid" aria-pressed="false">ULID</button><button type="button" data-value="nano" aria-pressed="false">Nano ID</button></div>
+    <label class="sz">{L('Cantidad', 'Count')}<input type="number" id="u-n" value="10" min="1" max="5000" style="width:90px" /></label>
+    <label class="sz" id="u-len-w" hidden>{L('Largo', 'Length')}<input type="number" id="u-len" value="21" min="4" max="64" style="width:70px" /></label>
+    <label class="check"><input type="checkbox" id="u-up" />{L('Mayúsculas', 'Uppercase')}</label>
+    <label class="check"><input type="checkbox" id="u-dash" checked />{L('Guiones', 'Hyphens')}</label>
+    <span class="spacer"></span>
+    <button class="btn primary" type="button" id="u-go">{L('Generar', 'Generate')}</button>
+  </div>
+  <div class="panel stack">
+    <div class="row end"><button class="btn sm" type="button" data-copy="#u-out">{L('Copiar todo', 'Copy all')}</button><button class="btn sm" type="button" id="u-dl">.txt</button></div>
+    <textarea id="u-out" rows="14" readonly></textarea>
+  </div>
+</div>
+<style>.sz { display: flex; align-items: center; gap: 8px; }</style>
+<script>
+  import { $, seg, wireCopy, download, rand } from '../lib/ui';
+  wireCopy();
+  const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const fmt = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  const v4 = () => crypto.randomUUID().replace(/-/g, '');
+  function v7() {
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    let t = Date.now();
+    for (let i = 5; i >= 0; i--) { b[i] = t & 0xff; t = Math.floor(t / 256); }
+    b[6] = (b[6] & 0x0f) | 0x70; b[8] = (b[8] & 0x3f) | 0x80;
+    return hex(b);
+  }
+  const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  function ulid() {
+    let t = Date.now(), s = '';
+    for (let i = 0; i < 10; i++) { s = B32[t % 32] + s; t = Math.floor(t / 32); }
+    for (let i = 0; i < 16; i++) s += B32[rand(32)];
+    return s;
+  }
+  const NA = 'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';
+  const nano = (n: number) => Array.from({ length: n }, () => NA[rand(64)]).join('');
+  let type = 'v4';
+  function gen() {
+    const n = Math.min(5000, Math.max(1, +$<HTMLInputElement>('#u-n').value));
+    const up = $<HTMLInputElement>('#u-up').checked, dash = $<HTMLInputElement>('#u-dash').checked;
+    const out = Array.from({ length: n }, () => {
+      let s = type === 'v4' ? v4() : type === 'v7' ? v7() : type === 'ulid' ? ulid() : nano(+$<HTMLInputElement>('#u-len').value);
+      if (type === 'v4' || type === 'v7') s = dash ? fmt(s) : s;
+      return up ? s.toUpperCase() : type === 'ulid' ? s : s;
+    });
+    $<HTMLTextAreaElement>('#u-out').value = out.join('\n');
+  }
+  seg($('#u-type'), (t) => { type = t; $('#u-len-w').hidden = t !== 'nano'; gen(); });
+  $('#u-go').addEventListener('click', gen);
+  document.querySelector('.tool')!.addEventListener('input', gen);
+  $('#u-dl').addEventListener('click', () => download($<HTMLTextAreaElement>('#u-out').value, 'ids.txt'));
+  gen();
+</script>

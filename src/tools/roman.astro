@@ -1,0 +1,33 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool grid2">
+  <label>{L('Número', 'Number')}<input type="number" id="r-n" value="2026" min="1" max="3999999" class="big mono" /></label>
+  <label>{L('Romano', 'Roman')}<input type="text" id="r-r" class="big mono" spellcheck="false" /></label>
+  <p class="err" id="r-err" style="grid-column:1/-1"></p>
+  <p class="hint" style="grid-column:1/-1">{L('Hasta 3.999 con letras normales; los miles mayores se escriben con una barra encima (V̅ = 5.000).', 'Up to 3,999 with plain letters; larger thousands use an overline (V̅ = 5,000).')}</p>
+</div>
+<style>.big { font-size: 26px !important; padding: 14px !important; }</style>
+<script>
+  import { $, tr } from '../lib/ui';
+  const T: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  const basic = (n: number) => { let s = ''; for (const [v, r] of T) while (n >= v) { s += r; n -= v; } return s; };
+  const toRoman = (n: number) => { if (n < 4000) return basic(n); const th = Math.floor(n / 1000), rest = n % 1000; return [...basic(th)].map((c) => c + '̅').join('') + basic(rest); };
+  function fromRoman(s: string) {
+    s = s.toUpperCase().replace(/\s/g, '');
+    let total = 0, i = 0;
+    const val: Record<string, number> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    const chars: number[] = [];
+    while (i < s.length) { const c = s[i]; if (!val[c]) throw 0; const over = s[i + 1] === '̅'; chars.push(val[c] * (over ? 1000 : 1)); i += over ? 2 : 1; }
+    chars.forEach((v, k) => (total += v < (chars[k + 1] ?? 0) ? -v : v));
+    if (toRoman(total) !== s.normalize('NFC') && toRoman(total).replace(/̅/g, '') !== s.replace(/̅/g, '')) throw 1;
+    return total;
+  }
+  const n = $<HTMLInputElement>('#r-n'), r = $<HTMLInputElement>('#r-r');
+  n.addEventListener('input', () => { const v = Math.floor(+n.value); $('#r-err').textContent = ''; if (v >= 1 && v <= 3999999) r.value = toRoman(v); else $('#r-err').textContent = tr('Entre 1 y 3.999.999.', 'Between 1 and 3,999,999.'); });
+  r.addEventListener('input', () => { try { n.value = String(fromRoman(r.value)); $('#r-err').textContent = ''; } catch { $('#r-err').textContent = r.value ? tr('No es un número romano válido.', 'Not a valid Roman numeral.') : ''; } });
+  n.dispatchEvent(new Event('input'));
+</script>

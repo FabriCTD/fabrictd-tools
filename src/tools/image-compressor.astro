@@ -1,0 +1,399 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool ic">
+  <div class="drop big" id="ic-drop" tabindex="0" role="button">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+    <strong>{L('Soltá imágenes, hacé clic o pegá con Ctrl+V', 'Drop images, click, or paste with Ctrl+V')}</strong>
+    <span class="hint">JPG · PNG · WebP · AVIF · JPEG XL · GIF · BMP · TIFF · QOI — {L('todo se procesa en tu dispositivo', 'everything runs on your device')}</span>
+  </div>
+  <input type="file" id="ic-file" accept="image/*,.jxl,.qoi,.tif,.tiff" multiple hidden />
+
+  <div class="work" id="ic-work" hidden>
+    <div class="viewer">
+      <div class="view" id="ic-view">
+        <div class="layer"><div class="stage" id="ic-sa"><canvas id="ic-a"></canvas></div></div>
+        <div class="layer clip" id="ic-clip"><div class="stage" id="ic-sb"><canvas id="ic-b"></canvas></div></div>
+        <div class="split" id="ic-split"><i></i></div>
+        <span class="tag l" id="ic-tl"></span>
+        <span class="tag r" id="ic-tr"></span>
+        <div class="busy" id="ic-busy" hidden><span class="spin"></span>{L('Comprimiendo…', 'Compressing…')}</div>
+      </div>
+      <div class="vbar">
+        <div class="zoom">
+          <button class="btn sm ghost" type="button" id="ic-zo" aria-label={L('Alejar', 'Zoom out')}>−</button>
+          <button class="btn sm ghost mono" type="button" id="ic-zv" title={L('Ajustar / 100%', 'Fit / 100%')}>100%</button>
+          <button class="btn sm ghost" type="button" id="ic-zi" aria-label={L('Acercar', 'Zoom in')}>+</button>
+        </div>
+        <span class="hint" id="ic-dims"></span>
+        <span class="spacer"></span>
+        <button class="btn sm" type="button" id="ic-dl">{L('Descargar', 'Download')}</button>
+      </div>
+      <div class="files" id="ic-files"></div>
+      <div class="row batch">
+        <button class="btn sm ghost" type="button" id="ic-add">+ {L('Agregar', 'Add')}</button>
+        <button class="btn sm ghost" type="button" id="ic-clear">{L('Vaciar', 'Clear')}</button>
+        <span class="spacer"></span>
+        <span class="hint" id="ic-total"></span>
+        <button class="btn sm primary" type="button" id="ic-all">{L('Comprimir todas (.zip)', 'Compress all (.zip)')}</button>
+      </div>
+      <div class="prog" id="ic-prog" hidden><i></i></div>
+    </div>
+
+    <aside class="panel stack set" id="ic-set">
+      <div class="seg fmt" id="ic-fmt">
+        <button type="button" data-value="webp" aria-pressed="true">WebP</button>
+        <button type="button" data-value="avif" aria-pressed="false">AVIF</button>
+        <button type="button" data-value="jpeg" aria-pressed="false">JPG</button>
+        <button type="button" data-value="jxl" aria-pressed="false">JXL</button>
+        <button type="button" data-value="png" aria-pressed="false">PNG</button>
+      </div>
+      <p class="hint" id="ic-fmt-hint"></p>
+
+      <label data-f="webp avif jpeg jxl" data-lossy><span class="label-row">{L('Calidad', 'Quality')}<b class="mono" id="ic-qv"></b></span><input type="range" id="ic-q" min="0" max="100" value="75" /></label>
+      <label class="check" data-f="webp avif jxl"><input type="checkbox" id="ic-lossless" />{L('Sin pérdida', 'Lossless')}</label>
+
+      <div data-f="png" class="stack">
+        <label><span class="label-row">{L('Optimización (OxiPNG)', 'Effort (OxiPNG)')}<b class="mono" id="ic-plv"></b></span><input type="range" id="ic-pl" min="0" max="6" value="2" /></label>
+        <label class="check"><input type="checkbox" id="ic-pal" />{L('Reducir paleta', 'Reduce palette')}</label>
+        <label id="ic-colw"><span class="label-row">{L('Colores', 'Colours')}<b class="mono" id="ic-colv"></b></span><input type="range" id="ic-col" min="2" max="256" value="128" /></label>
+        <label class="check" id="ic-dithw"><input type="checkbox" id="ic-dith" checked />{L('Tramado (dithering)', 'Dithering')}</label>
+      </div>
+
+      <details>
+        <summary>{L('Opciones avanzadas', 'Advanced options')}</summary>
+        <div class="stack adv">
+          <label data-f="webp avif jxl"><span class="label-row">{L('Esfuerzo', 'Effort')}<b class="mono" id="ic-efv"></b></span><input type="range" id="ic-ef" min="0" max="10" value="4" /></label>
+          <label class="check" data-f="jpeg jxl"><input type="checkbox" id="ic-prog-cb" checked />{L('Progresivo', 'Progressive')}</label>
+          <label data-f="jpeg avif"><span>{L('Submuestreo de color', 'Chroma subsampling')}</span>
+            <select id="ic-sub"><option value="420" selected>4:2:0 ({L('más liviano', 'smaller')})</option><option value="444">4:4:4 ({L('más fiel', 'sharper colour')})</option></select></label>
+          <label class="check" data-f="webp avif"><input type="checkbox" id="ic-syuv" />{L('YUV nítido (bordes de color)', 'Sharp YUV (colour edges)')}</label>
+          <label data-f="jpeg"><span class="label-row">{L('Suavizado', 'Smoothing')}<b class="mono" id="ic-smv"></b></span><input type="range" id="ic-sm" min="0" max="100" value="0" /></label>
+          <label class="check" data-f="jpeg"><input type="checkbox" id="ic-trellis" />{L('Trellis multipase', 'Trellis multipass')}</label>
+          <label data-f="avif"><span class="label-row">{L('Nitidez', 'Sharpness')}<b class="mono" id="ic-shv"></b></span><input type="range" id="ic-sh" min="0" max="7" value="0" /></label>
+          <label data-f="webp avif"><span class="label-row">{L('Calidad del canal alfa', 'Alpha quality')}<b class="mono" id="ic-aqv"></b></span><input type="range" id="ic-aq" min="0" max="100" value="100" /></label>
+          <label data-f="webp" id="ic-nlw"><span class="label-row">{L('Casi sin pérdida', 'Near-lossless')}<b class="mono" id="ic-nlv"></b></span><input type="range" id="ic-nl" min="0" max="100" value="100" /></label>
+          <label data-f="jxl"><span class="label-row">{L('Grano fotográfico (ISO)', 'Photon noise (ISO)')}<b class="mono" id="ic-isov"></b></span><input type="range" id="ic-iso" min="0" max="3200" step="100" value="0" /></label>
+          <label class="check" data-f="png"><input type="checkbox" id="ic-inter" />{L('Entrelazado', 'Interlaced')}</label>
+          <label data-f="jpeg"><span>{L('Fondo para transparencias', 'Background for transparency')}</span><input type="color" id="ic-bg" value="#ffffff" /></label>
+        </div>
+      </details>
+
+      <details id="ic-rsw">
+        <summary>{L('Redimensionar', 'Resize')}</summary>
+        <div class="stack adv">
+          <label class="check"><input type="checkbox" id="ic-rs" />{L('Cambiar tamaño', 'Resize image')}</label>
+          <div class="row nowrap">
+            <label>{L('Ancho', 'Width')}<input type="number" id="ic-w" min="1" /></label>
+            <button class="btn sm ghost lock" type="button" id="ic-lock" aria-pressed="true" title={L('Mantener proporción', 'Keep aspect ratio')}>🔗</button>
+            <label>{L('Alto', 'Height')}<input type="number" id="ic-h" min="1" /></label>
+          </div>
+          <div class="row">
+            <button class="btn sm ghost" type="button" data-pct="25">25%</button>
+            <button class="btn sm ghost" type="button" data-pct="50">50%</button>
+            <button class="btn sm ghost" type="button" data-pct="75">75%</button>
+            <button class="btn sm ghost" type="button" data-pct="100">100%</button>
+          </div>
+          <label><span>{L('Método', 'Method')}</span>
+            <select id="ic-rm"><option value="lanczos3" selected>Lanczos3</option><option value="mitchell">Mitchell</option><option value="catrom">Catmull-Rom</option><option value="triangle">{L('Triangular (suave)', 'Triangle (soft)')}</option><option value="magicKernelSharp2021">Magic Kernel Sharp</option></select></label>
+          <p class="hint">{L('En lote, el ancho se aplica a todas y el alto se calcula según cada imagen.', 'In batch, the width applies to all and height follows each image.')}</p>
+        </div>
+      </details>
+
+      <div class="result" id="ic-res"></div>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .drop.big { display: grid; place-items: center; gap: 8px; min-height: 260px; text-align: center; color: var(--ink-3); }
+  .ic:has(.work:not([hidden])) .drop.big { display: none; }
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .work { grid-template-columns: 1fr; } }
+  .viewer { display: grid; gap: 10px; min-width: 0; }
+  .view {
+    position: relative; height: min(68vh, 620px); border-radius: 14px; overflow: hidden; touch-action: none; cursor: grab; border: 1px solid var(--line);
+    background: repeating-conic-gradient(var(--sunk) 0 25%, var(--surface) 0 50%) 0 0 / 20px 20px;
+  }
+  .view.pan { cursor: grabbing; }
+  .layer { position: absolute; inset: 0; }
+  .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .stage canvas { display: block; max-width: none; }
+  .view.px canvas { image-rendering: pixelated; }
+  .split { position: absolute; top: 0; bottom: 0; width: 34px; margin-left: -17px; cursor: ew-resize; display: grid; place-items: center; }
+  .split::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .25); }
+  .split i { position: relative; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+  .split i::before { content: '‹ ›'; position: absolute; inset: 0; display: grid; place-items: center; font: 600 13px var(--font); color: #111; letter-spacing: 2px; }
+  .tag { position: absolute; bottom: 12px; padding: 5px 9px; border-radius: 7px; font: 500 12px var(--mono); background: rgb(12 12 13 / .78); color: #fff; backdrop-filter: blur(6px); pointer-events: none; }
+  .tag.l { left: 12px; } .tag.r { right: 12px; }
+  .tag :global(b.ok) { color: #6ee7a0; } .tag :global(b.bad) { color: #ff8a7a; }
+  .busy { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; background: rgb(12 12 13 / .78); color: #fff; }
+  .spin { width: 12px; height: 12px; border: 2px solid rgb(255 255 255 / .3); border-top-color: #fff; border-radius: 50%; animation: sp .7s linear infinite; }
+  @keyframes sp { to { transform: rotate(1turn); } }
+  .vbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .zoom { display: flex; gap: 2px; } .zoom .mono { min-width: 64px; }
+  .files { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .files :global(button.f) { flex: 0 0 auto; display: grid; grid-template-columns: 44px auto; gap: 2px 10px; align-items: center; padding: 6px 28px 6px 6px; position: relative; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; max-width: 260px; }
+  .files :global(button.f[aria-current='true']) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .files :global(.f img), .files :global(.f .ph) { grid-row: span 2; width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: var(--sunk); }
+  .files :global(.f .n) { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+  .files :global(.f .s) { font: 11.5px var(--mono); color: var(--ink-3); white-space: nowrap; }
+  .files :global(.f .s b) { color: var(--ok); font-weight: 500; }
+  .files :global(.f .x) { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); font-size: 15px; line-height: 1; }
+  .files :global(.f .x:hover) { background: var(--sunk); color: var(--ink); }
+  .batch { align-items: center; }
+  .prog { height: 4px; border-radius: 9px; background: var(--sunk); overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .set { position: sticky; top: 76px; }
+  .fmt { display: flex; } .fmt button { flex: 1; }
+  details summary { cursor: pointer; font-size: 13.5px; font-weight: 500; padding: 4px 0; }
+  .adv { padding-top: 10px; }
+  .nowrap { flex-wrap: nowrap; align-items: end; } .nowrap label { flex: 1; min-width: 0; }
+  .lock[aria-pressed='false'] { opacity: .45; }
+  .result { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--r); background: var(--sunk); font-size: 13px; }
+  .result :global(b) { font-size: 22px; letter-spacing: -.02em; }
+  .result :global(.ok) { color: var(--ok); } .result :global(.bad) { color: var(--bad); }
+</style>
+
+<script>
+  import { $, $$, seg, tr, toast, download, dropzone, persist, fmtBytes } from '../lib/ui';
+  import { CodecLane, CodecPool, FMT, toBitmapSource, type Fmt, type CodecResponse } from '../lib/codec';
+  import { zipSync } from 'fflate';
+
+  type Entry = { id: number; file: File; thumb: string; img?: ImageData; out?: { blob: Blob; w: number; h: number; key: string }; el: HTMLButtonElement };
+  const lane = new CodecLane(); let pool: CodecPool | null = null;
+  const entries: Entry[] = []; let cur: Entry | null = null; let uid = 0;
+  const num = (id: string) => +$<HTMLInputElement>(id).value, chk = (id: string) => $<HTMLInputElement>(id).checked;
+
+  // ---------- settings ----------
+  const HINTS: Record<string, [string, string]> = {
+    webp: ['Buen equilibrio y compatible con todo navegador moderno.', 'Great balance and works in every modern browser.'],
+    avif: ['El más liviano para fotos. Codifica más lento.', 'Smallest for photos. Slower to encode.'],
+    jpeg: ['MozJPEG: el JPG más compacto, compatible con todo.', 'MozJPEG: the most compact JPG, works everywhere.'],
+    jxl: ['JPEG XL: excelente calidad; soporte limitado en navegadores.', 'JPEG XL: superb quality; limited browser support.'],
+    png: ['Sin pérdida. Ideal para capturas, logos e ilustraciones.', 'Lossless. Best for screenshots, logos and art.'],
+  };
+  const fmtSeg = seg($('#ic-fmt'), (f) => { applyVis(f); schedule(); });
+  function applyVis(f: string) {
+    $$<HTMLElement>('#ic-set [data-f]').forEach((el) => (el.hidden = !el.dataset.f!.split(' ').includes(f)));
+    const lossless = chk('#ic-lossless') && ['webp', 'avif', 'jxl'].includes(f);
+    $<HTMLElement>('[data-lossy]').hidden ||= lossless;
+    $('#ic-nlw').hidden ||= !lossless;
+    $('#ic-colw').hidden = $('#ic-dithw').hidden = !chk('#ic-pal') || f !== 'png';
+    const efMax: Record<string, number> = { webp: 6, avif: 10, jxl: 9 };
+    const ef = $<HTMLInputElement>('#ic-ef'); if (efMax[f]) { ef.max = String(efMax[f]); ef.min = f === 'jxl' ? '1' : '0'; }
+    $('#ic-fmt-hint').textContent = tr(...HINTS[f]);
+    labels();
+  }
+  function labels() {
+    const pairs: [string, string, (v: number) => string][] = [
+      ['#ic-q', '#ic-qv', String], ['#ic-pl', '#ic-plv', (v) => (v ? String(v) : tr('no', 'off'))], ['#ic-col', '#ic-colv', String],
+      ['#ic-ef', '#ic-efv', String], ['#ic-sm', '#ic-smv', String], ['#ic-sh', '#ic-shv', String], ['#ic-aq', '#ic-aqv', String],
+      ['#ic-nl', '#ic-nlv', String], ['#ic-iso', '#ic-isov', (v) => (v ? String(v) : tr('no', 'off'))],
+    ];
+    pairs.forEach(([i, o, f]) => ($(o).textContent = f(num(i))));
+  }
+  function opts(f: Fmt): Record<string, any> {
+    const q = num('#ic-q'), ll = chk('#ic-lossless'), ef = num('#ic-ef'), s444 = $<HTMLSelectElement>('#ic-sub').value === '444';
+    switch (f) {
+      case 'jpeg': return { quality: q, progressive: chk('#ic-prog-cb'), smoothing: num('#ic-sm'), trellis_multipass: chk('#ic-trellis'), auto_subsample: !s444, chroma_subsample: s444 ? 1 : 2, bg: $<HTMLInputElement>('#ic-bg').value };
+      case 'webp': return { quality: q, method: Math.min(6, ef), lossless: ll ? 1 : 0, near_lossless: num('#ic-nl'), use_sharp_yuv: chk('#ic-syuv') ? 1 : 0, alpha_quality: num('#ic-aq'), exact: 0 };
+      case 'avif': return { quality: q, lossless: ll, speed: 10 - ef, subsample: s444 ? 3 : 1, sharpness: num('#ic-sh'), enableSharpYUV: chk('#ic-syuv'), qualityAlpha: num('#ic-aq') === 100 ? -1 : num('#ic-aq') };
+      case 'jxl': return { quality: q, lossless: ll, effort: Math.max(1, Math.min(9, ef)), progressive: chk('#ic-prog-cb'), photonNoiseIso: num('#ic-iso') };
+      case 'png': return { level: num('#ic-pl'), interlace: chk('#ic-inter'), colors: chk('#ic-pal') ? num('#ic-col') : 0, dither: chk('#ic-dith') };
+      default: return {};
+    }
+  }
+  const fmt = () => fmtSeg.get() as Fmt;
+  function resizeFor(w: number, h: number) {
+    if (!chk('#ic-rs')) return undefined;
+    const tw = Math.max(1, Math.round(num('#ic-w') || w));
+    const th = $('#ic-lock').getAttribute('aria-pressed') === 'true' ? Math.max(1, Math.round((tw * h) / w)) : Math.max(1, Math.round(num('#ic-h') || h));
+    return { width: tw, height: th, method: $<HTMLSelectElement>('#ic-rm').value };
+  }
+  const key = (e: Entry) => JSON.stringify([fmt(), opts(fmt()), e.img ? resizeFor(e.img.width, e.img.height) : chk('#ic-rs') && [num('#ic-w'), $<HTMLSelectElement>('#ic-rm').value]]);
+
+  const inputs = $$<HTMLInputElement>('#ic-set input, #ic-set select');
+  persist('compress', inputs);
+  const savedFmt = localStorage.getItem('ftd:compress-fmt'); if (savedFmt) fmtSeg.set(savedFmt);
+  $('#ic-fmt').addEventListener('click', () => localStorage.setItem('ftd:compress-fmt', fmt()));
+  inputs.forEach((el) => el.addEventListener('input', () => { applyVis(fmt()); if (el.type === 'range') labels(); schedule(); }));
+  applyVis(fmt());
+
+  // resize controls
+  const W = $<HTMLInputElement>('#ic-w'), H = $<HTMLInputElement>('#ic-h');
+  const locked = () => $('#ic-lock').getAttribute('aria-pressed') === 'true';
+  W.addEventListener('input', () => { if (cur?.img && locked()) H.value = String(Math.round((+W.value * cur.img.height) / cur.img.width)); $<HTMLInputElement>('#ic-rs').checked = true; });
+  H.addEventListener('input', () => { if (cur?.img && locked()) W.value = String(Math.round((+H.value * cur.img.width) / cur.img.height)); $<HTMLInputElement>('#ic-rs').checked = true; schedule(); });
+  $('#ic-lock').addEventListener('click', (e) => { const b = e.currentTarget as HTMLElement; b.setAttribute('aria-pressed', String(!locked())); schedule(); });
+  $$<HTMLButtonElement>('[data-pct]').forEach((b) => b.addEventListener('click', () => {
+    if (!cur?.img) return; const k = +b.dataset.pct! / 100;
+    W.value = String(Math.round(cur.img.width * k)); H.value = String(Math.round(cur.img.height * k));
+    $<HTMLInputElement>('#ic-rs').checked = k !== 1; schedule();
+  }));
+
+  // ---------- viewer ----------
+  const view = $('#ic-view'), ca = $<HTMLCanvasElement>('#ic-a'), cb = $<HTMLCanvasElement>('#ic-b');
+  let vs = { s: 1, x: 0, y: 0 }, split = .5, fitMode = true;
+  function paint() {
+    const t = `translate(${vs.x}px,${vs.y}px) scale(${vs.s})`;
+    $('#ic-sa').style.transform = $('#ic-sb').style.transform = t;
+    $('#ic-clip').style.clipPath = `inset(0 0 0 ${split * 100}%)`;
+    $('#ic-split').style.left = split * 100 + '%';
+    $('#ic-zv').textContent = Math.round(vs.s * 100) + '%';
+    view.classList.toggle('px', vs.s >= 2);
+  }
+  function fit() {
+    if (!ca.width) return; const r = view.getBoundingClientRect();
+    const s = Math.min((r.width - 32) / ca.width, (r.height - 32) / ca.height, 1);
+    vs = { s, x: (r.width - ca.width * s) / 2, y: (r.height - ca.height * s) / 2 }; fitMode = true; paint();
+  }
+  function zoomAt(f: number, cx: number, cy: number) {
+    const s = Math.min(16, Math.max(.05, vs.s * f)), k = s / vs.s;
+    vs = { s, x: cx - (cx - vs.x) * k, y: cy - (cy - vs.y) * k }; fitMode = false; paint();
+  }
+  const center = () => { const r = view.getBoundingClientRect(); return [r.width / 2, r.height / 2] as const; };
+  $('#ic-zi').addEventListener('click', () => zoomAt(1.5, ...center()));
+  $('#ic-zo').addEventListener('click', () => zoomAt(1 / 1.5, ...center()));
+  $('#ic-zv').addEventListener('click', () => { if (fitMode || vs.s < 1) { const [cx, cy] = center(); zoomAt(1 / vs.s, cx, cy); } else fit(); });
+  view.addEventListener('wheel', (e) => { e.preventDefault(); const r = view.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  view.addEventListener('dblclick', (e) => { const r = view.getBoundingClientRect(); if (vs.s < 1 || fitMode) zoomAt(1 / vs.s, e.clientX - r.left, e.clientY - r.top); else fit(); });
+  let drag: null | { mode: 'split' | 'pan'; x: number; y: number; ox: number; oy: number } = null;
+  const ptrs = new Map<number, { x: number; y: number }>(); let pinch = 0;
+  view.addEventListener('pointerdown', (e) => {
+    view.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
+    const mode = (e.target as HTMLElement).closest('#ic-split') ? 'split' : 'pan';
+    drag = { mode, x: e.clientX, y: e.clientY, ox: vs.x, oy: vs.y }; if (mode === 'pan') view.classList.add('pan');
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = view.getBoundingClientRect();
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(d / pinch, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top); pinch = d; return; }
+    if (!drag) return;
+    if (drag.mode === 'split') { split = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); paint(); }
+    else { vs.x = drag.ox + e.clientX - drag.x; vs.y = drag.oy + e.clientY - drag.y; fitMode = false; paint(); }
+  });
+  const up = (e: PointerEvent) => { ptrs.delete(e.pointerId); drag = null; view.classList.remove('pan'); };
+  view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+  new ResizeObserver(() => fitMode && fit()).observe(view);
+  view.tabIndex = 0;
+  view.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') split = Math.max(0, split - .05); else if (e.key === 'ArrowRight') split = Math.min(1, split + .05); else return; e.preventDefault(); paint(); });
+
+  // ---------- files ----------
+  const work = $('#ic-work');
+  dropzone($('#ic-drop'), $<HTMLInputElement>('#ic-file'), add);
+  $('#ic-add').addEventListener('click', () => $<HTMLInputElement>('#ic-file').click());
+  work.addEventListener('dragover', (e) => e.preventDefault());
+  work.addEventListener('drop', (e) => { e.preventDefault(); if (e.dataTransfer?.files.length) add([...e.dataTransfer.files]); });
+  window.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].filter((x) => x.type.startsWith('image/')); if (f.length) add(f); });
+  $('#ic-clear').addEventListener('click', () => { lane.cancel(); entries.splice(0).forEach((x) => URL.revokeObjectURL(x.thumb)); cur = null; $('#ic-files').innerHTML = ''; work.hidden = true; });
+
+  function add(files: File[]) {
+    const imgs = files.filter((f) => f.type.startsWith('image/') || /\.(jxl|qoi|tiff?)$/i.test(f.name));
+    if (!imgs.length) return toast(tr('Eso no parece una imagen', "That doesn't look like an image"));
+    work.hidden = false;
+    imgs.forEach((file) => {
+      const el = document.createElement('button'); el.type = 'button'; el.className = 'f';
+      const e: Entry = { id: ++uid, file, thumb: URL.createObjectURL(file), el };
+      el.innerHTML = `<img alt="" loading="lazy"><span class="n"></span><span class="s"></span><span class="x" role="button" aria-label="${tr('Quitar', 'Remove')}">×</span>`;
+      const im = el.querySelector('img')!; im.src = e.thumb; im.onerror = () => im.replaceWith(Object.assign(document.createElement('span'), { className: 'ph' }));
+      el.querySelector('.n')!.textContent = file.name;
+      el.addEventListener('click', (ev) => { if ((ev.target as HTMLElement).classList.contains('x')) return remove(e); select(e); });
+      entries.push(e); $('#ic-files').append(el); stat(e);
+    });
+    if (!cur) select(entries[entries.length - imgs.length]);
+    totals();
+  }
+  function remove(e: Entry) {
+    const i = entries.indexOf(e); entries.splice(i, 1); e.el.remove(); URL.revokeObjectURL(e.thumb);
+    if (cur === e) { cur = null; lane.cancel(); entries.length ? select(entries[Math.min(i, entries.length - 1)]) : (work.hidden = true); }
+    totals();
+  }
+  function stat(e: Entry) {
+    const s = e.el.querySelector('.s')!;
+    if (e.out && e.out.key === key(e)) { const d = 1 - e.out.blob.size / e.file.size; s.innerHTML = `${fmtBytes(e.file.size)} → ${fmtBytes(e.out.blob.size)} <b style="color:var(--${d >= 0 ? 'ok' : 'bad'})">${d >= 0 ? '−' : '+'}${Math.abs(Math.round(d * 100))}%</b>`; }
+    else s.textContent = fmtBytes(e.file.size);
+  }
+  function totals() {
+    const done = entries.filter((e) => e.out && e.out.key === key(e)), a = done.reduce((s, e) => s + e.file.size, 0), b = done.reduce((s, e) => s + e.out!.blob.size, 0);
+    $('#ic-total').textContent = `${entries.length} ${tr(entries.length === 1 ? 'imagen' : 'imágenes', entries.length === 1 ? 'image' : 'images')}` + (done.length && a ? ` · ${tr('ahorro', 'saved')} ${fmtBytes(Math.max(0, a - b))}` : '');
+  }
+
+  async function select(e: Entry) {
+    if (cur && cur !== e) cur.img = undefined; // free pixels of the previous one
+    cur = e; entries.forEach((x) => x.el.setAttribute('aria-current', String(x === e)));
+    lane.cancel(); $('#ic-busy').hidden = false;
+    try {
+      if (!e.img) { const r = await (pool ??= new CodecPool()).run({ op: 'decode', buf: await e.file.arrayBuffer(), type: e.file.type }); if (cur !== e) return; e.img = r.image!; }
+      const img = e.img!;
+      ca.width = img.width; ca.height = img.height; ca.getContext('2d')!.putImageData(img, 0, 0);
+      cb.width = 0; cb.height = 0;
+      if (!chk('#ic-rs') || !W.value) { W.value = String(img.width); H.value = String(img.height); }
+      else if (locked()) H.value = String(Math.round((+W.value * img.height) / img.width));
+      $('#ic-dims').textContent = `${img.width} × ${img.height}`;
+      $('#ic-tl').textContent = `${tr('Original', 'Original')} · ${fmtBytes(e.file.size)}`;
+      fit(); preview();
+    } catch (err) {
+      if ((err as Error).message === 'cancelled') return;
+      $('#ic-busy').hidden = true; toast(tr('No pude abrir esa imagen', "Couldn't open that image"));
+    }
+  }
+
+  let timer = 0;
+  function schedule() { clearTimeout(timer); timer = window.setTimeout(preview, 220); entries.forEach(stat); totals(); }
+  async function preview() {
+    const e = cur; if (!e?.img) return;
+    const f = fmt(), k = key(e);
+    if (e.out?.key === k) return show(e, null);
+    lane.cancel(); $('#ic-busy').hidden = false;
+    try {
+      const r = await lane.run({ op: 'encode', image: e.img, fmt: f, opts: opts(f), resize: resizeFor(e.img.width, e.img.height) });
+      if (cur !== e) return;
+      e.out = { blob: new Blob([r.buf!], { type: FMT[f].mime }), w: r.width!, h: r.height!, key: k };
+      await show(e, r); stat(e); totals();
+    } catch (err) { if ((err as Error).message !== 'cancelled') { $('#ic-busy').hidden = true; toast(tr('Falló la compresión', 'Compression failed') + ': ' + (err as Error).message); } }
+  }
+  async function show(e: Entry, r: CodecResponse | null) {
+    const o = e.out!, f = fmt();
+    const src = r ? await toBitmapSource(r, FMT[f].mime) : await createImageBitmap(o.blob).catch(() => null);
+    if (src) { cb.width = o.w; cb.height = o.h; cb.getContext('2d')!.drawImage(src, 0, 0); }
+    cb.style.width = ca.width + 'px'; cb.style.height = ca.height + 'px';
+    const d = 1 - o.blob.size / e.file.size, cls = d >= 0 ? 'ok' : 'bad';
+    $('#ic-tr').innerHTML = `${FMT[f].label} · ${fmtBytes(o.blob.size)} <b class="${cls}">${d >= 0 ? '−' : '+'}${Math.abs(Math.round(d * 100))}%</b>`;
+    $('#ic-res').innerHTML = `<span>${tr('Resultado', 'Result')}: ${o.w} × ${o.h}</span><b class="${cls}">${fmtBytes(o.blob.size)}</b><span>${d >= 0 ? tr(`${Math.round(d * 100)}% más liviana`, `${Math.round(d * 100)}% smaller`) : tr(`${Math.round(-d * 100)}% más pesada: probá otro formato o bajá la calidad`, `${Math.round(-d * 100)}% larger: try another format or lower quality`)}</span>`;
+    $('#ic-busy').hidden = true;
+  }
+  const outName = (e: Entry) => e.file.name.replace(/\.[^.]+$/, '') + '.' + FMT[fmt()].ext;
+  $('#ic-dl').addEventListener('click', () => { if (cur?.out && cur.out.key === key(cur)) download(cur.out.blob, outName(cur)); else toast(tr('Esperá a que termine', 'Wait for it to finish')); });
+
+  $('#ic-all').addEventListener('click', async () => {
+    if (!entries.length) return;
+    const btn = $<HTMLButtonElement>('#ic-all'); btn.disabled = true;
+    const bar = $('#ic-prog'), fill = bar.querySelector('i')!; bar.hidden = false; fill.style.width = '0';
+    pool ??= new CodecPool(); let done = 0; const f = fmt(), o = opts(f);
+    await Promise.all(entries.map(async (e) => {
+      if (!(e.out && e.out.key === key(e))) {
+        try {
+          // Width is shared across the batch; height follows each image's aspect.
+          const rs = chk('#ic-rs') ? { width: num('#ic-w'), height: 0, method: $<HTMLSelectElement>('#ic-rm').value } : undefined;
+          let resize; if (rs) { const r0 = await pool!.run({ op: 'decode', buf: await e.file.arrayBuffer(), type: e.file.type }); const im = r0.image!; resize = { ...rs, height: Math.round((rs.width * im.height) / im.width) }; const r = await pool!.run({ op: 'encode', image: im, fmt: f, opts: o, resize }, [im.data.buffer]); e.out = { blob: new Blob([r.buf!], { type: FMT[f].mime }), w: r.width!, h: r.height!, key: key(e) }; }
+          else { const r = await pool!.run({ op: 'encode', buf: await e.file.arrayBuffer(), type: e.file.type, fmt: f, opts: o }); e.out = { blob: new Blob([r.buf!], { type: FMT[f].mime }), w: r.width!, h: r.height!, key: key(e) }; }
+        } catch { toast(tr(`Falló: ${e.file.name}`, `Failed: ${e.file.name}`)); }
+      }
+      stat(e); fill.style.width = (++done / entries.length) * 100 + '%';
+    }));
+    const ok = entries.filter((e) => e.out); totals();
+    if (ok.length === 1) download(ok[0].out!.blob, outName(ok[0]));
+    else if (ok.length) {
+      const files: Record<string, [Uint8Array, { level: 0 }]> = {}, used = new Set<string>();
+      for (const e of ok) { let n = outName(e), i = 1; while (used.has(n)) n = outName(e).replace(/(\.\w+)$/, `-${i++}$1`); used.add(n); files[n] = [new Uint8Array(await e.out!.blob.arrayBuffer()), { level: 0 }]; }
+      download(new Blob([zipSync(files)], { type: 'application/zip' }), `fabrictd-${f}.zip`);
+    }
+    btn.disabled = false; setTimeout(() => (bar.hidden = true), 800);
+    if (cur) preview();
+  });
+</script>

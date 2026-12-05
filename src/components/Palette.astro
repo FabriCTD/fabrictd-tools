@@ -1,0 +1,82 @@
+---
+import { type Lang, t, href } from '../i18n';
+import { tools, cats } from '../data/tools';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const catName = Object.fromEntries(cats.map((c) => [c.id, c.name[lang]]));
+const items = tools.map((x) => ({
+  slug: x.slug, name: x.name[lang], desc: x.desc[lang], cat: x.cat, catName: catName[x.cat], kw: x.kw ?? '', url: href(lang, x.slug),
+}));
+---
+<dialog id="palette" aria-label={t(lang).search}>
+  <div class="pal">
+    <div class="pal-in">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="pal-q" type="text" placeholder={t(lang).searchHint} autocomplete="off" spellcheck="false" role="combobox" aria-controls="pal-list" aria-expanded="true" />
+      <kbd>Esc</kbd>
+    </div>
+    <ul id="pal-list" role="listbox"></ul>
+    <p id="pal-empty" hidden>{t(lang).noResults}</p>
+  </div>
+</dialog>
+<script id="pal-data" type="application/json" set:html={JSON.stringify(items)} />
+
+<style>
+  dialog { padding: 0; border: 0; background: transparent; width: min(620px, 100vw - 24px); margin: 12vh auto auto; color: var(--ink); }
+  dialog::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px); }
+  .pal { background: var(--surface); border: 1px solid var(--line-2); border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgb(0 0 0 / .35); }
+  .pal-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--ink-3); }
+  .pal-in input { flex: 1; border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 15px 0; font-size: 16px; }
+  kbd { font: 500 11px var(--mono); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 5px; }
+  ul { list-style: none; margin: 0; padding: 6px; max-height: min(420px, 60vh); overflow-y: auto; }
+  :global(#pal-list a) { display: flex; align-items: baseline; gap: 12px; padding: 9px 10px; border-radius: 8px; text-decoration: none; }
+  :global(#pal-list a b) { font-weight: 500; white-space: nowrap; }
+  :global(#pal-list a span) { color: var(--ink-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(#pal-list a[aria-selected='true']) { background: var(--sunk); }
+  :global(#pal-list a[aria-selected='true'] b) { color: var(--accent); }
+  #pal-empty { margin: 0; padding: 22px; text-align: center; color: var(--ink-3); font-size: 14px; }
+</style>
+
+<script>
+  import { search, store, type Item } from '../lib/search';
+  const dlg = document.getElementById('palette') as HTMLDialogElement;
+  const q = document.getElementById('pal-q') as HTMLInputElement;
+  const list = document.getElementById('pal-list')!;
+  const empty = document.getElementById('pal-empty')!;
+  const items: Item[] = JSON.parse(document.getElementById('pal-data')!.textContent!);
+  let sel = 0, res: Item[] = [];
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  function render() {
+    if (q.value.trim()) res = search(items, q.value);
+    else {
+      const recent = store.get('recent').map((s) => items.find((i) => i.slug === s)).filter(Boolean) as Item[];
+      res = [...recent, ...items.filter((i) => !recent.includes(i))];
+    }
+    res = res.slice(0, 50);
+    sel = Math.min(sel, Math.max(0, res.length - 1));
+    empty.hidden = res.length > 0;
+    list.innerHTML = res.map((it, i) =>
+      `<li><a role="option" href="${it.url}" aria-selected="${i === sel}"><b>${esc(it.name)}</b><span>${esc(it.desc)}</span></a></li>`).join('');
+  }
+  function move(d: number) {
+    if (!res.length) return;
+    sel = (sel + d + res.length) % res.length;
+    list.querySelectorAll('a').forEach((a, i) => a.setAttribute('aria-selected', String(i === sel)));
+    list.querySelectorAll('a')[sel]?.scrollIntoView({ block: 'nearest' });
+  }
+  function open() { q.value = ''; sel = 0; render(); dlg.showModal(); q.focus(); }
+
+  q.addEventListener('input', () => { sel = 0; render(); });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+    else if (e.key === 'Enter' && res[sel]) location.href = res[sel].url;
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); dlg.open ? dlg.close() : open(); }
+    else if (e.key === '/' && !dlg.open && !(e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) { e.preventDefault(); open(); }
+  });
+  document.querySelectorAll('[data-open-palette]').forEach((b) => b.addEventListener('click', open));
+</script>

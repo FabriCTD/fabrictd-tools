@@ -1,0 +1,76 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel row">
+    <button class="btn primary" type="button" id="j-fmt">{L('Formatear', 'Format')}</button>
+    <button class="btn" type="button" id="j-min">{L('Minificar', 'Minify')}</button>
+    <button class="btn" type="button" id="j-sort">{L('Ordenar claves', 'Sort keys')}</button>
+    <label class="sz">{L('Sangría', 'Indent')}<select id="j-ind"><option value="2">2</option><option value="4">4</option><option value="tab">Tab</option></select></label>
+    <span class="spacer"></span>
+    <div class="seg" id="j-view"><button type="button" data-value="text" aria-pressed="true">{L('Texto', 'Text')}</button><button type="button" data-value="tree" aria-pressed="false">{L('Árbol', 'Tree')}</button></div>
+  </div>
+  <div class="grid2">
+    <label>{L('Entrada', 'Input')}<textarea id="j-in" rows="20" spellcheck="false" placeholder={'{"hola": "mundo"}'}></textarea></label>
+    <div class="label">
+      <div class="label-row">{L('Salida', 'Output')}<span class="row"><span class="hint" id="j-stat"></span><button class="btn sm" type="button" data-copy="#j-out">{L('Copiar', 'Copy')}</button></span></div>
+      <textarea id="j-out" rows="20" readonly spellcheck="false"></textarea>
+      <div id="j-tree" class="tree out" hidden></div>
+    </div>
+  </div>
+  <p class="err" id="j-err"></p>
+</div>
+<style>
+  .sz { display: flex; align-items: center; gap: 8px; } .sz select { width: auto; }
+  .tree { min-height: 420px; max-height: 620px; overflow: auto; white-space: normal; word-break: normal; }
+  .tree :global(details) { padding-left: 16px; }
+  .tree :global(summary) { cursor: pointer; margin-left: -16px; }
+  .tree :global(.k) { color: var(--accent); } .tree :global(.s) { color: var(--ok); } .tree :global(.n) { color: #4c8fe0; } .tree :global(.b) { color: #b06ad8; }
+  .tree :global(.row) { padding-left: 16px; display: block; }
+</style>
+<script>
+  import { $, seg, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  const inp = $<HTMLTextAreaElement>('#j-in'), out = $<HTMLTextAreaElement>('#j-out');
+  let mode: 'fmt' | 'min' | 'sort' = 'fmt', view = 'text', parsed: unknown;
+  const sortKeys = (x: any): any => Array.isArray(x) ? x.map(sortKeys) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sortKeys(x[k])])) : x;
+  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+  function tree(v: any, key?: string): string {
+    const k = key !== undefined ? `<span class="k">${esc(key)}</span>: ` : '';
+    if (v && typeof v === 'object') {
+      const arr = Array.isArray(v), ents = Object.entries(v);
+      return `<details open><summary>${k}${arr ? `[${ents.length}]` : `{${ents.length}}`}</summary>${ents.map(([kk, vv]) => tree(vv, arr ? kk : kk)).join('')}</details>`;
+    }
+    const cls = typeof v === 'string' ? 's' : typeof v === 'number' ? 'n' : 'b';
+    return `<span class="row">${k}<span class="${cls}">${esc(JSON.stringify(v))}</span></span>`;
+  }
+  function run() {
+    const src = inp.value.trim();
+    $('#j-err').textContent = ''; $('#j-stat').textContent = '';
+    if (!src) { out.value = ''; $('#j-tree').innerHTML = ''; return; }
+    try {
+      parsed = JSON.parse(src);
+      const ind = $<HTMLSelectElement>('#j-ind').value;
+      const val = mode === 'sort' ? sortKeys(parsed) : parsed;
+      out.value = mode === 'min' ? JSON.stringify(val) : JSON.stringify(val, null, ind === 'tab' ? '\t' : +ind);
+      $('#j-tree').innerHTML = tree(val);
+      $('#j-stat').textContent = `✓ ${tr('válido', 'valid')} · ${new Blob([out.value]).size} B`;
+    } catch (e: any) {
+      const m = String(e.message);
+      const pos = +(m.match(/position (\d+)/)?.[1] ?? -1);
+      let where = '';
+      if (pos >= 0) { const before = src.slice(0, pos); where = ` (${tr('línea', 'line')} ${before.split('\n').length}, ${tr('columna', 'column')} ${pos - before.lastIndexOf('\n')})`; }
+      $('#j-err').textContent = '✗ ' + m + where;
+    }
+  }
+  const set = (m: typeof mode) => { mode = m; run(); };
+  $('#j-fmt').addEventListener('click', () => set('fmt'));
+  $('#j-min').addEventListener('click', () => set('min'));
+  $('#j-sort').addEventListener('click', () => set('sort'));
+  seg($('#j-view'), (v) => { view = v; out.hidden = v !== 'text'; $('#j-tree').hidden = v !== 'tree'; });
+  inp.addEventListener('input', run);
+  $('#j-ind').addEventListener('change', run);
+</script>

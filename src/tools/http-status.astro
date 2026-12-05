@@ -1,0 +1,77 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const codes: [number, string, string, string][] = [
+  [100, 'Continue', 'Seguí enviando el cuerpo de la petición.', 'Keep sending the request body.'],
+  [101, 'Switching Protocols', 'El servidor cambia de protocolo (por ejemplo, a WebSocket).', 'Server is switching protocols (e.g. WebSocket).'],
+  [103, 'Early Hints', 'Pistas anticipadas para precargar recursos.', 'Early hints to preload resources.'],
+  [200, 'OK', 'Todo salió bien.', 'Everything worked.'],
+  [201, 'Created', 'Se creó un recurso nuevo.', 'A new resource was created.'],
+  [202, 'Accepted', 'Recibido, se procesará más tarde.', 'Received, will be processed later.'],
+  [204, 'No Content', 'Salió bien, pero no hay nada que devolver.', 'Success, nothing to return.'],
+  [206, 'Partial Content', 'Se devuelve solo una parte (rangos).', 'Only part of the content (ranges).'],
+  [301, 'Moved Permanently', 'Se mudó para siempre a otra URL.', 'Permanently moved to another URL.'],
+  [302, 'Found', 'Redirección temporal.', 'Temporary redirect.'],
+  [303, 'See Other', 'Buscá el resultado en otra URL con GET.', 'Get the result at another URL with GET.'],
+  [304, 'Not Modified', 'Usá tu copia en caché, no cambió.', 'Use your cached copy, unchanged.'],
+  [307, 'Temporary Redirect', 'Redirección temporal que conserva el método.', 'Temporary redirect keeping the method.'],
+  [308, 'Permanent Redirect', 'Redirección permanente que conserva el método.', 'Permanent redirect keeping the method.'],
+  [400, 'Bad Request', 'La petición está mal formada.', 'The request is malformed.'],
+  [401, 'Unauthorized', 'Falta autenticarse.', 'Authentication is required.'],
+  [402, 'Payment Required', 'Reservado para pagos.', 'Reserved for payments.'],
+  [403, 'Forbidden', 'Estás autenticado pero no tenés permiso.', 'Authenticated but not allowed.'],
+  [404, 'Not Found', 'No existe.', 'It does not exist.'],
+  [405, 'Method Not Allowed', 'Ese método HTTP no se permite acá.', 'That HTTP method is not allowed here.'],
+  [406, 'Not Acceptable', 'No hay formato que cumpla lo pedido en Accept.', 'No format matches the Accept header.'],
+  [408, 'Request Timeout', 'La petición tardó demasiado.', 'The request took too long.'],
+  [409, 'Conflict', 'Choca con el estado actual del recurso.', 'Conflicts with the resource state.'],
+  [410, 'Gone', 'Existía, pero se borró para siempre.', 'It existed but is gone for good.'],
+  [411, 'Length Required', 'Falta Content-Length.', 'Content-Length is required.'],
+  [412, 'Precondition Failed', 'No se cumplió una precondición.', 'A precondition failed.'],
+  [413, 'Content Too Large', 'El cuerpo es demasiado grande.', 'The body is too large.'],
+  [414, 'URI Too Long', 'La URL es demasiado larga.', 'The URL is too long.'],
+  [415, 'Unsupported Media Type', 'Formato de contenido no soportado.', 'Content format not supported.'],
+  [416, 'Range Not Satisfiable', 'El rango pedido no existe.', 'Requested range is invalid.'],
+  [418, "I'm a teapot", 'Soy una tetera. Un chiste del RFC 2324.', 'I am a teapot. An RFC 2324 joke.'],
+  [422, 'Unprocessable Content', 'Se entendió, pero los datos no son válidos.', 'Understood, but the data is invalid.'],
+  [425, 'Too Early', 'Demasiado pronto, podría repetirse.', 'Too early, might be replayed.'],
+  [426, 'Upgrade Required', 'Hay que cambiar de protocolo.', 'Switch to another protocol.'],
+  [428, 'Precondition Required', 'Se necesita una condición (If-Match).', 'A condition is required (If-Match).'],
+  [429, 'Too Many Requests', 'Demasiadas peticiones, esperá.', 'Too many requests, slow down.'],
+  [431, 'Request Header Fields Too Large', 'Encabezados demasiado grandes.', 'Headers are too large.'],
+  [451, 'Unavailable For Legal Reasons', 'Bloqueado por motivos legales.', 'Blocked for legal reasons.'],
+  [500, 'Internal Server Error', 'Algo falló en el servidor.', 'Something broke on the server.'],
+  [501, 'Not Implemented', 'El servidor no soporta esto.', 'The server does not support this.'],
+  [502, 'Bad Gateway', 'Un servidor intermedio recibió una mala respuesta.', 'An upstream server gave a bad response.'],
+  [503, 'Service Unavailable', 'Caído o sobrecargado, temporalmente.', 'Down or overloaded, temporarily.'],
+  [504, 'Gateway Timeout', 'Un servidor intermedio no respondió a tiempo.', 'An upstream server timed out.'],
+  [505, 'HTTP Version Not Supported', 'Versión de HTTP no soportada.', 'HTTP version not supported.'],
+  [507, 'Insufficient Storage', 'Sin espacio en el servidor.', 'Server is out of storage.'],
+  [508, 'Loop Detected', 'Se detectó un bucle infinito.', 'An infinite loop was detected.'],
+  [511, 'Network Authentication Required', 'Hay que iniciar sesión en la red (portal cautivo).', 'Network login required (captive portal).'],
+];
+---
+<div class="tool">
+  <input type="search" id="h-q" placeholder={L('Buscar por código o nombre…', 'Search by code or name…')} />
+  <ul class="codes" id="h-list">
+    {codes.map(([c, n, a, b]) => (
+      <li data-hay={`${c} ${n} ${es ? a : b}`.toLowerCase()} data-k={String(c)[0]}>
+        <b class="mono">{c}</b><div><strong>{n}</strong><span>{es ? a : b}</span></div>
+        <a href={`https://developer.mozilla.org/docs/Web/HTTP/Status/${c}`} target="_blank" rel="noopener noreferrer" class="hint">MDN ↗</a>
+      </li>
+    ))}
+  </ul>
+</div>
+<style>
+  .codes { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .codes li { display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; padding: 11px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .codes b { font-size: 18px; } .codes div { display: grid; } .codes strong { font-weight: 500; } .codes span { font-size: 13px; color: var(--ink-3); }
+  .codes li[data-k='1'] b { color: #8a8a8a; } .codes li[data-k='2'] b { color: var(--ok); } .codes li[data-k='3'] b { color: #4c8fe0; } .codes li[data-k='4'] b { color: #e0a020; } .codes li[data-k='5'] b { color: var(--bad); }
+  .codes a { text-decoration: none; }
+</style>
+<script>
+  const q = document.getElementById('h-q') as HTMLInputElement;
+  q.addEventListener('input', () => { const t = q.value.toLowerCase().trim(); document.querySelectorAll<HTMLLIElement>('#h-list li').forEach((li) => (li.hidden = !!t && !li.dataset.hay!.includes(t))); });
+</script>

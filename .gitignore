@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+dev-dist/
+
+.claude/
+.env*
+*.log
+.DS_Store

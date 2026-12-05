@@ -1,0 +1,60 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="panel row">
+    <div class="seg" id="e-kind">
+      <button type="button" data-value="b64" aria-pressed="true">Base64</button>
+      <button type="button" data-value="b64url" aria-pressed="false">Base64URL</button>
+      <button type="button" data-value="url" aria-pressed="false">URL</button>
+      <button type="button" data-value="html" aria-pressed="false">HTML</button>
+      <button type="button" data-value="hex" aria-pressed="false">Hex</button>
+      <button type="button" data-value="bin" aria-pressed="false">{L('Binario', 'Binary')}</button>
+      <button type="button" data-value="uni" aria-pressed="false">Unicode \u</button>
+    </div>
+    <span class="spacer"></span>
+    <div class="seg" id="e-dir"><button type="button" data-value="enc" aria-pressed="true">{L('Codificar', 'Encode')}</button><button type="button" data-value="dec" aria-pressed="false">{L('Decodificar', 'Decode')}</button></div>
+  </div>
+  <div class="grid2">
+    <label>{L('Entrada', 'Input')}<textarea id="e-in" rows="12" spellcheck="false"></textarea></label>
+    <div class="label"><div class="label-row">{L('Salida', 'Output')}<span class="row"><button class="btn sm" type="button" id="e-swap">⇄</button><button class="btn sm" type="button" data-copy="#e-out">{L('Copiar', 'Copy')}</button></span></div><textarea id="e-out" rows="12" readonly spellcheck="false"></textarea></div>
+  </div>
+  <p class="err" id="e-err"></p>
+  <div class="panel" id="e-url-parts" hidden><dl class="kv" id="e-parts"></dl></div>
+</div>
+<script>
+  import { $, seg, tr, wireCopy } from '../lib/ui';
+  wireCopy();
+  let kind = 'b64', dir = 'enc';
+  const te = new TextEncoder(), td = new TextDecoder();
+  const b64e = (s: string) => btoa(String.fromCharCode(...te.encode(s)));
+  const b64d = (s: string) => td.decode(Uint8Array.from(atob(s.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  const ENT: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const conv: Record<string, [(s: string) => string, (s: string) => string]> = {
+    b64: [b64e, b64d],
+    b64url: [(s) => b64e(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); return b64d(s + '='.repeat((4 - (s.length % 4)) % 4)); }],
+    url: [encodeURIComponent, (s) => decodeURIComponent(s.replace(/\+/g, ' '))],
+    html: [(s) => s.replace(/[&<>"']/g, (c) => ENT[c]).replace(/[^\x00-\x7f]/g, (c) => `&#${c.codePointAt(0)};`), (s) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; }],
+    hex: [(s) => [...te.encode(s)].map((b) => b.toString(16).padStart(2, '0')).join(' '), (s) => td.decode(Uint8Array.from(s.replace(/[^0-9a-f]/gi, '').match(/../g) ?? [], (h) => parseInt(h, 16)))],
+    bin: [(s) => [...te.encode(s)].map((b) => b.toString(2).padStart(8, '0')).join(' '), (s) => td.decode(Uint8Array.from(s.replace(/[^01]/g, '').match(/.{8}/g) ?? [], (h) => parseInt(h, 2)))],
+    uni: [(s) => [...s].map((c) => { const cp = c.codePointAt(0)!; return cp < 128 ? c : cp > 0xffff ? `\\u{${cp.toString(16)}}` : `\\u${cp.toString(16).padStart(4, '0')}`; }).join(''), (s) => s.replace(/\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})/gi, (_, a, b) => String.fromCodePoint(parseInt(a || b, 16)))],
+  };
+  function run() {
+    const s = $<HTMLTextAreaElement>('#e-in').value;
+    $('#e-err').textContent = '';
+    try { $<HTMLTextAreaElement>('#e-out').value = s ? conv[kind][dir === 'enc' ? 0 : 1](s) : ''; }
+    catch { $<HTMLTextAreaElement>('#e-out').value = ''; $('#e-err').textContent = tr('La entrada no es válida para decodificar.', 'Input is not valid for decoding.'); }
+    // URL breakdown
+    let u: URL | null = null;
+    try { if (kind === 'url' && /^https?:\/\//.test(s.trim())) u = new URL(s.trim()); } catch {}
+    $('#e-url-parts').hidden = !u;
+    if (u) $('#e-parts').innerHTML = [['protocol', u.protocol], ['host', u.host], ['path', u.pathname], ['hash', u.hash], ...[...u.searchParams].map(([k, v]) => ['?' + k, v])].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v.replace(/</g, '&lt;')}</dd><span></span>`).join('');
+  }
+  seg($('#e-kind'), (k) => { kind = k; run(); });
+  seg($('#e-dir'), (d) => { dir = d; run(); });
+  $('#e-in').addEventListener('input', run);
+  $('#e-swap').addEventListener('click', () => { $<HTMLTextAreaElement>('#e-in').value = $<HTMLTextAreaElement>('#e-out').value; (document.querySelector(`#e-dir button[data-value="${dir === 'enc' ? 'dec' : 'enc'}"]`) as HTMLButtonElement).click(); });
+</script>

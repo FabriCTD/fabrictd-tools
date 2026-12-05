@@ -1,0 +1,127 @@
+---
+import Base from '../layouts/Base.astro';
+import { type Lang, t, href } from '../i18n';
+import { tools, cats } from '../data/tools';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = t(lang);
+const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.id) })).filter((g) => g.tools.length);
+---
+<Base lang={lang} title={lang === 'es' ? 'FabriCTD · Herramientas online gratis' : 'FabriCTD · Free online tools'}>
+  <section class="pad hero">
+    <h1>{L.heroTitle}</h1>
+    <p class="muted">{L.heroSub}</p>
+    <div class="filter">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder={`${L.search} · ${tools.length}`} autocomplete="off" spellcheck="false" aria-label={L.search} />
+    </div>
+    <div class="chips" role="tablist">
+      <button type="button" data-cat="" aria-pressed="true">{L.all}</button>
+      <button type="button" data-cat="fav" aria-pressed="false" hidden>{L.favorites}</button>
+      {groups.map((g) => <button type="button" data-cat={g.id} aria-pressed="false">{g.name[lang]}</button>)}
+    </div>
+  </section>
+
+  <section class="pad" id="list">
+    {groups.map((g) => (
+      <div class="group" data-group={g.id}>
+        <h2><span>{g.name[lang]}</span><small>{g.tools.length}</small></h2>
+        <ul class="cards">
+          {g.tools.map((x) => (
+            <li data-slug={x.slug} data-hay={`${x.name[lang]} ${x.desc[lang]} ${x.kw} ${x.slug} ${g.name[lang]}`}>
+              <a href={href(lang, x.slug)}>
+                <b>{x.name[lang]}</b>
+                <span>{x.desc[lang]}</span>
+              </a>
+              <button class="star" type="button" aria-label={L.fav} data-star={x.slug}>
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+    <p id="empty" class="faint" hidden>{L.noResults}</p>
+  </section>
+</Base>
+
+<style>
+  .hero { padding-top: 56px; padding-bottom: 8px; }
+  h1 { font-size: clamp(40px, 7vw, 76px); line-height: .98; letter-spacing: -.045em; font-weight: 600; margin: 0 0 14px; }
+  .hero p { margin: 0 0 30px; font-size: 17px; max-width: 46ch; }
+  .filter { display: flex; align-items: center; gap: 10px; max-width: 560px; padding: 0 14px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; color: var(--ink-3); }
+  .filter:focus-within { border-color: var(--ink-3); box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 15%, transparent); }
+  .filter input { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 13px 0; font-size: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+  .chips button { font: inherit; font-size: 13px; font-weight: 500; color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; cursor: pointer; }
+  .chips button:hover { color: var(--ink); border-color: var(--line-2); }
+  .chips button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  .group { margin-top: 40px; }
+  h2 { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  h2 small { font: 500 11.5px var(--mono); color: var(--ink-3); }
+  .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .cards li { position: relative; }
+  .cards a { display: grid; gap: 3px; height: 100%; padding: 14px 40px 14px 15px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); text-decoration: none; transition: border-color .12s, transform .12s; }
+  .cards a:hover { border-color: var(--line-2); }
+  .cards a:hover b { color: var(--accent); }
+  .cards b { font-weight: 500; font-size: 14.5px; letter-spacing: -.005em; }
+  .cards span { font-size: 13px; color: var(--ink-3); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .star { position: absolute; top: 10px; right: 9px; width: 26px; height: 26px; display: grid; place-items: center; background: none; border: 0; border-radius: 6px; cursor: pointer; color: var(--ink-3); opacity: 0; transition: opacity .12s; }
+  .star svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  .cards li:hover .star, .star:focus-visible, .star[aria-pressed='true'] { opacity: 1; }
+  .star[aria-pressed='true'] { color: var(--accent); }
+  .star[aria-pressed='true'] svg { fill: currentColor; }
+  .star:hover { background: var(--sunk); }
+  @media (hover: none) { .star { opacity: .6; } }
+  #empty { padding: 40px 0; }
+</style>
+
+<script>
+  import { store } from '../lib/search';
+  const q = document.getElementById('q') as HTMLInputElement;
+  const chips = [...document.querySelectorAll<HTMLButtonElement>('.chips button')];
+  const favChip = chips.find((c) => c.dataset.cat === 'fav')!;
+  const cards = [...document.querySelectorAll<HTMLLIElement>('.cards li')];
+  const groups = [...document.querySelectorAll<HTMLElement>('.group')];
+  const empty = document.getElementById('empty')!;
+  const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  cards.forEach((c) => (c.dataset.hay = norm(c.dataset.hay!)));
+  let cat = '';
+
+  function apply() {
+    const terms = norm(q.value).split(/\s+/).filter(Boolean);
+    const favs = store.get('fav');
+    let shown = 0;
+    for (const c of cards) {
+      const g = c.closest<HTMLElement>('.group')!.dataset.group;
+      const ok = terms.every((t) => c.dataset.hay!.includes(t)) &&
+        (!cat || (cat === 'fav' ? favs.includes(c.dataset.slug!) : g === cat));
+      c.hidden = !ok; if (ok) shown++;
+    }
+    groups.forEach((g) => (g.hidden = !g.querySelector('li:not([hidden])')));
+    empty.hidden = shown > 0;
+  }
+  function syncStars() {
+    const favs = store.get('fav');
+    document.querySelectorAll<HTMLButtonElement>('[data-star]').forEach((b) => b.setAttribute('aria-pressed', String(favs.includes(b.dataset.star!))));
+    favChip.hidden = favs.length === 0;
+    if (!favs.length && cat === 'fav') { cat = ''; chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.cat === ''))); }
+  }
+
+  q.addEventListener('input', apply);
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const first = cards.find((c) => !c.hidden); if (first) location.href = first.querySelector('a')!.href; }
+  });
+  chips.forEach((c) => c.addEventListener('click', () => {
+    cat = c.dataset.cat!; chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c))); apply();
+  }));
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-star]');
+    if (!b) return;
+    const favs = store.get('fav'); const s = b.dataset.star!;
+    store.set('fav', favs.includes(s) ? favs.filter((x) => x !== s) : [s, ...favs]);
+    syncStars(); apply(); dispatchEvent(new Event('ftd:fav'));
+  });
+  syncStars();
+</script>

@@ -1,0 +1,57 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="seg" id="h-mode"><button type="button" data-value="text" aria-pressed="true">{L('Texto', 'Text')}</button><button type="button" data-value="file" aria-pressed="false">{L('Archivo', 'File')}</button></div>
+  <div class="panel stack">
+    <div id="h-text-w"><textarea id="h-in" rows="5" placeholder={L('Escribí o pegá texto…', 'Type or paste text…')}></textarea></div>
+    <div id="h-file-w" hidden>
+      <div class="drop" id="h-drop" tabindex="0" role="button"><strong>{L('Soltá un archivo o hacé clic', 'Drop a file or click')}</strong><span class="hint" id="h-fname"></span></div>
+      <input type="file" id="h-file" hidden />
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="h-hmac" />HMAC</label>
+      <input type="text" id="h-key" placeholder={L('Clave secreta', 'Secret key')} hidden style="max-width:280px" />
+      <span class="spacer"></span>
+      <label class="check"><input type="checkbox" id="h-upper" />{L('Mayúsculas', 'Uppercase')}</label>
+    </div>
+  </div>
+  <div class="panel"><dl class="kv" id="h-out"></dl></div>
+</div>
+<script>
+  import md5 from 'js-md5';
+  import { $, seg, dropzone, copy, fmtBytes } from '../lib/ui';
+  const algos = ['MD5', 'SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'] as const;
+  let mode = 'text', fileBuf: ArrayBuffer | null = null;
+  const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+  async function digest(algo: string, data: ArrayBuffer, key?: string) {
+    if (algo === 'MD5') return key ? (md5 as any).hmac(key, data) : (md5 as any)(data);
+    if (key) {
+      const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: algo }, false, ['sign']);
+      return hex(await crypto.subtle.sign('HMAC', k, data));
+    }
+    return hex(await crypto.subtle.digest(algo, data));
+  }
+  async function run() {
+    const data = mode === 'text' ? new TextEncoder().encode($<HTMLTextAreaElement>('#h-in').value).buffer : fileBuf;
+    const out = $('#h-out');
+    if (!data) { out.innerHTML = ''; return; }
+    const key = $<HTMLInputElement>('#h-hmac').checked ? $<HTMLInputElement>('#h-key').value : undefined;
+    const up = $<HTMLInputElement>('#h-upper').checked;
+    const res = await Promise.all(algos.map((a) => digest(a, data as ArrayBuffer, key)));
+    out.innerHTML = algos.map((a, i) => `<dt>${key ? 'HMAC-' : ''}${a}</dt><dd>${up ? res[i].toUpperCase() : res[i]}</dd><button class="btn sm" type="button" data-v="${i}">⧉</button>`).join('');
+    out.querySelectorAll<HTMLButtonElement>('[data-v]').forEach((b) => b.addEventListener('click', () => copy(b.previousElementSibling!.textContent!)));
+  }
+  seg($('#h-mode'), (m) => { mode = m; $('#h-text-w').hidden = m !== 'text'; $('#h-file-w').hidden = m !== 'file'; run(); });
+  $<HTMLInputElement>('#h-hmac').addEventListener('change', (e) => { $('#h-key').hidden = !(e.target as HTMLInputElement).checked; });
+  dropzone($('#h-drop'), $<HTMLInputElement>('#h-file'), async ([f]) => {
+    $('#h-fname').textContent = `${f.name} · ${fmtBytes(f.size)}`;
+    fileBuf = await f.arrayBuffer(); run();
+  });
+  document.querySelector('.tool')!.addEventListener('input', run);
+  run();
+</script>

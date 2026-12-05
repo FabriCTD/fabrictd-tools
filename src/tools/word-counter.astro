@@ -1,0 +1,54 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const stats = [['words', L('Palabras', 'Words')], ['chars', L('Caracteres', 'Characters')], ['nospace', L('Sin espacios', 'No spaces')], ['sentences', L('Oraciones', 'Sentences')], ['paras', L('Párrafos', 'Paragraphs')], ['read', L('Lectura', 'Reading')], ['speak', L('En voz alta', 'Speaking')], ['bytes', 'Bytes']];
+---
+<div class="tool">
+  <div class="stats">{stats.map(([k, n]) => <div><b id={'s-' + k}>0</b><span>{n}</span></div>)}</div>
+  <textarea id="w-in" rows="14" class="prose" placeholder={L('Escribí o pegá tu texto…', 'Type or paste your text…')}></textarea>
+  <div class="grid2">
+    <div class="panel"><h3 class="h">{L('Palabras más usadas', 'Top words')}</h3><ol class="top" id="w-top"></ol></div>
+    <div class="panel"><h3 class="h">{L('Límites de redes', 'Platform limits')}</h3><dl class="kv lim" id="w-lim"></dl></div>
+  </div>
+</div>
+<style>
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .stats div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 2px; }
+  .stats b { font: 600 24px var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 12px; color: var(--ink-3); }
+  .h { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .top { margin: 0; padding-left: 20px; columns: 2; font-size: 14px; }
+  .top :global(li) { margin-bottom: 3px; } .top :global(span) { color: var(--ink-3); font-family: var(--mono); font-size: 12px; margin-left: 6px; }
+  .lim { grid-template-columns: 1fr auto; }
+  .lim :global(dd) { text-align: right; }
+</style>
+<script>
+  import { $, persist } from '../lib/ui';
+  const STOP = new Set('de la que el en y a los se del las un por con no una su para es al lo como más pero sus le ya o fue este ha si porque esta son entre cuando muy sin sobre también me hasta hay donde quien desde todo nos durante todos uno les ni contra otros ese eso ante ellos e esto mí antes algunos qué unos yo otro otras otra él tanto esa estos mucho quienes nada muchos cual poco ella estar estas algunas algo nosotros the of and to in a is that for it as was with be by on not he i this are or his from at which but have an they you were her she there their one all we can has more do if will about up out who get so what your its into than them only my me no just'.split(' '));
+  const LIMITS: [string, number][] = [['X / Twitter', 280], ['Bluesky', 300], ['Threads', 500], ['Instagram', 2200], ['TikTok', 4000], ['LinkedIn', 3000], ['Meta description', 160], ['SMS', 160]];
+  const ta = $<HTMLTextAreaElement>('#w-in');
+  persist('wordcount', [ta]);
+  const mins = (n: number) => (n < 1 ? `${Math.ceil(n * 60)} s` : `${Math.round(n)} min`);
+  function run() {
+    const s = ta.value;
+    const words = s.match(/[\p{L}\p{N}'’-]+/gu) ?? [];
+    const set = (k: string, v: string | number) => ($('#s-' + k).textContent = String(v));
+    set('words', words.length.toLocaleString());
+    set('chars', [...s].length.toLocaleString());
+    set('nospace', [...s.replace(/\s/g, '')].length.toLocaleString());
+    set('sentences', (s.match(/[^.!?…]+[.!?…]+/g) ?? (s.trim() ? [s] : [])).length);
+    set('paras', s.split(/\n\s*\n/).filter((p) => p.trim()).length);
+    set('read', mins(words.length / 230));
+    set('speak', mins(words.length / 140));
+    set('bytes', new TextEncoder().encode(s).length.toLocaleString());
+    const freq = new Map<string, number>();
+    words.forEach((w) => { const k = w.toLowerCase(); if (k.length > 2 && !STOP.has(k)) freq.set(k, (freq.get(k) ?? 0) + 1); });
+    $('#w-top').innerHTML = [...freq].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([w, n]) => `<li>${w.replace(/</g, '')}<span>${n}</span></li>`).join('');
+    const len = [...s].length;
+    $('#w-lim').innerHTML = LIMITS.map(([n, l]) => `<dt>${n}</dt><dd style="color:${len > l ? 'var(--bad)' : 'inherit'}">${len} / ${l}</dd>`).join('');
+  }
+  ta.addEventListener('input', run);
+  run();
+</script>

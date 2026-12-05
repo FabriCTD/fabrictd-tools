@@ -1,0 +1,77 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+---
+<div class="tool">
+  <div class="grid2">
+    <div class="stack">
+      <div class="drop" id="qrr-drop" tabindex="0" role="button">
+        <strong>{L('Soltá una imagen o hacé clic', 'Drop an image or click')}</strong>
+        <span class="hint">{L('También podés pegar con Ctrl+V', 'You can also paste with Ctrl+V')}</span>
+      </div>
+      <input type="file" id="qrr-file" accept="image/*" hidden />
+      <div class="row">
+        <button class="btn" type="button" id="qrr-cam">{L('Usar cámara', 'Use camera')}</button>
+        <button class="btn ghost" type="button" id="qrr-stop" hidden>{L('Detener', 'Stop')}</button>
+      </div>
+      <video id="qrr-video" playsinline muted hidden></video>
+    </div>
+    <div class="panel stack">
+      <div class="label-row"><span class="label">{L('Resultado', 'Result')}</span><button class="btn sm" type="button" data-copy="#qrr-out">{L('Copiar', 'Copy')}</button></div>
+      <div class="out" id="qrr-out"></div>
+      <a class="btn" id="qrr-open" target="_blank" rel="noopener noreferrer" hidden>{L('Abrir enlace', 'Open link')}</a>
+      <p class="err" id="qrr-err"></p>
+    </div>
+  </div>
+  <canvas id="qrr-canvas" hidden></canvas>
+</div>
+<style>
+  video { width: 100%; border-radius: var(--r); background: #000; }
+</style>
+<script>
+  import jsQR from 'jsqr';
+  import { $, tr, dropzone, wireCopy } from '../lib/ui';
+  const cv = $<HTMLCanvasElement>('#qrr-canvas');
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+  const out = $('#qrr-out'), err = $('#qrr-err'), open = $<HTMLAnchorElement>('#qrr-open');
+  const video = $<HTMLVideoElement>('#qrr-video');
+  let stream: MediaStream | null = null;
+  wireCopy();
+
+  function show(text: string | null) {
+    err.textContent = text ? '' : tr('No se encontró ningún QR.', 'No QR code found.');
+    out.textContent = text ?? '';
+    const isUrl = !!text && /^https?:\/\//i.test(text);
+    open.hidden = !isUrl; if (isUrl) open.href = text!;
+  }
+  function scan(src: CanvasImageSource, w: number, h: number) {
+    const s = Math.min(1, 1600 / Math.max(w, h));
+    cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+    ctx.drawImage(src, 0, 0, cv.width, cv.height);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height);
+    return jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' })?.data ?? null;
+  }
+  async function fromFile(f: File) {
+    const bmp = await createImageBitmap(f);
+    show(scan(bmp, bmp.width, bmp.height));
+  }
+  dropzone($('#qrr-drop'), $<HTMLInputElement>('#qrr-file'), (f) => fromFile(f[0]));
+  document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/')); if (f) fromFile(f); });
+
+  function stop() { stream?.getTracks().forEach((t) => t.stop()); stream = null; video.hidden = true; $('#qrr-stop').hidden = true; }
+  $('#qrr-stop').addEventListener('click', stop);
+  $('#qrr-cam').addEventListener('click', async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream; video.hidden = false; $('#qrr-stop').hidden = false; await video.play();
+      const loop = () => {
+        if (!stream) return;
+        if (video.readyState >= 2) { const r = scan(video, video.videoWidth, video.videoHeight); if (r) { show(r); stop(); return; } }
+        requestAnimationFrame(loop);
+      };
+      loop();
+    } catch { err.textContent = tr('No se pudo acceder a la cámara.', 'Could not access the camera.'); }
+  });
+</script>

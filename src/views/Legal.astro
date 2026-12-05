@@ -1,0 +1,97 @@
+---
+import Base from '../layouts/Base.astro';
+import { type Lang, t, href, REPO } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const es = lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const updated = es ? '4 de diciembre de 2026' : 'December 4, 2026';
+---
+<Base lang={lang} title={`${t(lang).legal} · FabriCTD`} description={L('Qué datos usa FabriCTD (spoiler: casi ninguno).', 'What data FabriCTD uses (spoiler: almost none).')} path="legal">
+  <nav slot="top" class="crumbs"><a href={href(lang)}>FabriCTD</a><span>/</span><span>{t(lang).legal}</span></nav>
+  <article class="pad legal">
+    <h1>{t(lang).legal}</h1>
+    <p class="lead">{L(
+      'FabriCTD es un proyecto personal, gratuito y de código abierto. No tiene anuncios, no pide cuentas y no vende nada. Esta página explica, sin letra chica, qué pasa con tus datos.',
+      'FabriCTD is a personal, free and open-source project. It has no ads, asks for no accounts and sells nothing. This page explains, with no fine print, what happens to your data.'
+    )}</p>
+
+    <div class="tldr">
+      <div><b>0</b><span>{L('cookies', 'cookies')}</span></div>
+      <div><b>0</b><span>{L('analíticas o rastreadores', 'analytics or trackers')}</span></div>
+      <div><b>0</b><span>{L('archivos subidos', 'files uploaded')}</span></div>
+      <div><b>0</b><span>{L('cuentas', 'accounts')}</span></div>
+    </div>
+
+    <h2>{L('Tus archivos y textos', 'Your files and text')}</h2>
+    <p>{L(
+      'Las herramientas funcionan dentro de tu navegador. Las imágenes, PDFs, contraseñas o textos que uses se procesan en tu dispositivo y no se envían a ningún servidor. Podés comprobarlo: una vez cargada la página, la mayoría de las herramientas funcionan sin conexión.',
+      'The tools run inside your browser. The images, PDFs, passwords or text you use are processed on your device and are not sent to any server. You can check it yourself: once the page has loaded, most tools work offline.'
+    )}</p>
+    <p>{L(
+      'La excepción son las pocas herramientas que, por su naturaleza, necesitan internet (por ejemplo, cotizaciones de monedas, ver tu IP o medir tu velocidad). Esas lo indican en la propia herramienta, hacen solo la consulta necesaria y no guardan nada.',
+      'The exception is the few tools that by nature need the internet (for example currency rates, showing your IP or measuring your speed). Those say so on the tool itself, make only the request they need and store nothing.'
+    )}</p>
+
+    <h2>{L('Lo que se guarda en tu navegador', 'What is stored in your browser')}</h2>
+    <p>{L(
+      'Para que sea cómodo, el sitio recuerda algunas cosas en el almacenamiento local de tu navegador: tus favoritas, las herramientas recientes, el tema claro u oscuro y los ajustes de algunas herramientas. Eso queda solo en tu dispositivo, nunca se envía a ningún lado y podés borrarlo cuando quieras.',
+      'For convenience, the site remembers a few things in your browser’s local storage: your favourites, recent tools, light or dark theme and the settings of some tools. That stays on your device only, is never sent anywhere, and you can delete it any time.'
+    )}</p>
+    <p class="row"><button class="btn" type="button" id="lg-clear">{L('Borrar mis datos locales', 'Delete my local data')}</button><span class="hint" id="lg-count"></span></p>
+    <p>{L(
+      'Si instalás el sitio como app (PWA), tu navegador también guarda una copia de las páginas para que funcionen sin conexión. Se borra al desinstalarla.',
+      'If you install the site as an app (PWA), your browser also keeps a copy of the pages so they work offline. It is removed when you uninstall it.'
+    )}</p>
+
+    <h2>{L('Hosting', 'Hosting')}</h2>
+    <p>{L(
+      'El sitio se sirve a través de Cloudflare. Como cualquier servidor web, Cloudflare procesa datos técnicos de cada visita (como la dirección IP y el tipo de navegador) para entregar la página y protegerla de ataques, según su propia política de privacidad. FabriCTD no guarda esos datos; como mucho puede ver estadísticas agregadas y anónimas, como la cantidad de visitas.',
+      'The site is served through Cloudflare. Like any web server, Cloudflare processes technical data from each visit (such as IP address and browser type) to deliver the page and protect it from attacks, under its own privacy policy. FabriCTD does not store that data; at most it can see aggregated, anonymous statistics such as visit counts.'
+    )}</p>
+    <p>{L('Las tipografías están alojadas en el mismo sitio: no se hacen pedidos a Google Fonts ni a otros terceros.', 'Fonts are self-hosted: no requests are made to Google Fonts or other third parties.')}</p>
+
+    <h2>{L('Uso y garantía', 'Use and warranty')}</h2>
+    <p>{L(
+      'Podés usar las herramientas libremente, para lo que quieras. Se ofrecen “tal cual”, sin garantías: hacemos lo posible para que funcionen bien, pero revisá los resultados importantes (por ejemplo, cálculos o archivos que vayas a imprimir o firmar). Vos sos responsable del contenido que procesás.',
+      'You can use the tools freely, for anything you like. They are provided “as is”, without warranty: we do our best for them to work well, but double-check important results (for example calculations, or files you will print or sign). You are responsible for the content you process.'
+    )}</p>
+    <p>{L(
+      'Los nombres de formatos, marcas y servicios que aparecen pertenecen a sus dueños y se mencionan solo para describir compatibilidad.',
+      'Format, brand and service names belong to their owners and are mentioned only to describe compatibility.'
+    )}</p>
+
+    <h2>{L('Código abierto', 'Open source')}</h2>
+    <p set:html={L(
+      `Todo el código está publicado en <a href="${REPO}" target="_blank" rel="noopener">GitHub</a> bajo licencia MIT. Podés revisarlo, reportar problemas o proponer herramientas nuevas desde ahí.`,
+      `All the code is published on <a href="${REPO}" target="_blank" rel="noopener">GitHub</a> under the MIT licence. You can review it, report issues or suggest new tools there.`
+    )} />
+
+    <h2>{L('Cambios', 'Changes')}</h2>
+    <p>{L('Si algo de esto cambia, se actualiza en esta página.', 'If any of this changes, this page is updated.')} <span class="faint">{L('Última actualización:', 'Last updated:')} {updated}.</span></p>
+  </article>
+</Base>
+
+<style>
+  .legal { max-width: 720px; }
+  .legal h1 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 40px); letter-spacing: -.03em; }
+  .lead { font-size: 17px; color: var(--ink-2); line-height: 1.6; }
+  .legal h2 { margin: 36px 0 8px; font-size: 18px; letter-spacing: -.01em; }
+  .legal p { line-height: 1.7; color: var(--ink-2); }
+  .legal a { color: var(--accent); }
+  .tldr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 26px 0 8px; }
+  @media (max-width: 600px) { .tldr { grid-template-columns: repeat(2, 1fr); } }
+  .tldr div { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); }
+  .tldr b { font-size: 30px; letter-spacing: -.03em; color: var(--accent); line-height: 1; }
+  .tldr span { font-size: 12.5px; color: var(--ink-3); }
+  .crumbs { display: flex; gap: 8px; font-size: 13px; color: var(--ink-3); } .crumbs a { color: inherit; text-decoration: none; }
+  .row { align-items: center; }
+</style>
+
+<script>
+  import { tr, toast } from '../lib/ui';
+  const keys = () => Object.keys(localStorage).filter((k) => k.startsWith('ftd:'));
+  const show = () => { const n = keys().length; document.getElementById('lg-count')!.textContent = n ? tr(`${n} elementos guardados`, `${n} items stored`) : tr('No hay nada guardado.', 'Nothing stored.'); };
+  show();
+  document.getElementById('lg-clear')!.addEventListener('click', () => { keys().forEach((k) => localStorage.removeItem(k)); show(); toast(tr('Listo, borrado', 'Done, deleted')); });
+</script>

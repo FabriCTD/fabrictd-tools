@@ -1,0 +1,80 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="pp-drop" tabindex="0" role="button"><strong>{L('Soltá, pegá o elegí una imagen', 'Drop, paste or pick an image')}</strong><span class="hint">{L('Pasá el mouse para ver la lupa; hacé clic para guardar el color', 'Hover for the loupe; click to save the colour')}</span></div>
+  <input type="file" id="pp-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="pp-work" hidden>
+    <div class="stack">
+      <div class="imgw" id="pp-w"><canvas id="pp-c" tabindex="0" aria-label={L('Imagen: usá las flechas para mover y Enter para tomar el color', 'Image: use arrows to move and Enter to pick')}></canvas><canvas id="pp-lens" width="176" height="176"></canvas></div>
+      <p class="hint">{L('Teclado: flechas para mover el cursor (Shift = 10 px), Enter para guardar.', 'Keyboard: arrows move the cursor (Shift = 10 px), Enter saves.')}</p>
+    </div>
+    <aside class="stack">
+      <div class="panel stack">
+        <div class="cur"><i id="pp-sw"></i><div><b class="mono" id="pp-hex">—</b><span class="hint mono" id="pp-xy"></span></div></div>
+        <dl class="kv" id="pp-fmts"></dl>
+        <label>{L('Muestra', 'Sample')}<select id="pp-r"><option value="0">{L('1 píxel', '1 pixel')}</option><option value="1">{L('Promedio 3 × 3', '3 × 3 average')}</option><option value="2">{L('Promedio 5 × 5', '5 × 5 average')}</option><option value="5">{L('Promedio 11 × 11', '11 × 11 average')}</option></select></label>
+        {/* eyedropper outside the page */}
+        <button class="btn" type="button" id="pp-eye" hidden>{L('Tomar color de la pantalla', 'Pick from screen')}</button>
+      </div>
+      <div class="panel stack"><span class="label-row"><span class="label">{L('Guardados', 'Saved')}</span><span><button class="btn sm" type="button" id="pp-copyall">{L('Copiar todos', 'Copy all')}</button> <button class="btn sm ghost" type="button" id="pp-clear">{L('Vaciar', 'Clear')}</button></span></span><div class="saved" id="pp-saved"></div></div>
+    </aside>
+  </div>
+</div>
+<style>
+  .imgw { position: relative; line-height: 0; width: fit-content; max-width: 100%; }
+  #pp-c { max-width: 100%; max-height: 66vh; border-radius: 10px; cursor: crosshair; outline-offset: 3px; }
+  #pp-lens { position: absolute; width: 176px; height: 176px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 24px rgb(0 0 0 / .45); pointer-events: none; display: none; image-rendering: pixelated; }
+  .cur { display: flex; gap: 12px; align-items: center; } .cur i { width: 56px; height: 56px; border-radius: 12px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); flex: none; } .cur b { font-size: 20px; display: block; }
+  .kv { grid-template-columns: max-content 1fr; } .kv :global(dd) { cursor: pointer; } .kv :global(dd:hover) { color: var(--accent); }
+  .saved { display: flex; flex-wrap: wrap; gap: 6px; }
+  .saved :global(button) { width: 42px; height: 42px; border-radius: 9px; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+</style>
+<script>
+  import { $, copy, tr } from '../lib/ui';
+  import { imageInput, loadCanvas } from '../lib/img';
+  import { formats, toHex, type RGB } from '../lib/color';
+  let src: HTMLCanvasElement | null = null, data: ImageData | null = null, cx = 0, cy = 0, cur: RGB = [0, 0, 0];
+  const saved: string[] = JSON.parse(localStorage.getItem('ftd:picked') || '[]');
+  const cv = $<HTMLCanvasElement>('#pp-c'), lens = $<HTMLCanvasElement>('#pp-lens');
+  function sample(x: number, y: number): RGB {
+    const r = +$<HTMLSelectElement>('#pp-r').value, d = data!.data, W = data!.width, H = data!.height; let s = [0, 0, 0], n = 0;
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const xx = Math.min(W - 1, Math.max(0, x + i)), yy = Math.min(H - 1, Math.max(0, y + j)), k = (yy * W + xx) * 4; s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2]; n++; }
+    return s.map((v) => v / n / 255) as RGB;
+  }
+  function show(c: RGB) {
+    cur = c; const f = formats(c); $('#pp-sw').style.background = f.HEX; $('#pp-hex').textContent = f.HEX; $('#pp-xy').textContent = `x ${cx}, y ${cy}`;
+    $('#pp-fmts').innerHTML = (['RGB', 'HSL', 'OKLCH', 'CMYK'] as const).map((k) => `<dt>${k}</dt><dd>${f[k]}</dd>`).join('');
+  }
+  function lensAt(px: number, py: number, clientRect: DOMRect) {
+    const x = lens.getContext('2d')!, n = 11, z = 176 / n; x.imageSmoothingEnabled = false; x.clearRect(0, 0, 176, 176);
+    x.drawImage(src!, cx - (n >> 1), cy - (n >> 1), n, n, 0, 0, 176, 176);
+    x.strokeStyle = 'rgb(255 255 255 / .9)'; x.lineWidth = 2; x.strokeRect((n >> 1) * z, (n >> 1) * z, z, z); x.strokeStyle = 'rgb(0 0 0 / .6)'; x.lineWidth = 1; x.strokeRect((n >> 1) * z - 1.5, (n >> 1) * z - 1.5, z + 3, z + 3);
+    lens.style.display = 'block'; const lx = px + 24 + 176 > clientRect.width ? px - 200 : px + 24, ly = Math.max(0, Math.min(clientRect.height - 176, py - 88)); lens.style.left = lx + 'px'; lens.style.top = ly + 'px';
+  }
+  function moveTo(x: number, y: number) {
+    cx = Math.max(0, Math.min(src!.width - 1, x)); cy = Math.max(0, Math.min(src!.height - 1, y)); show(sample(cx, cy));
+    const b = cv.getBoundingClientRect(); lensAt((cx / src!.width) * b.width, (cy / src!.height) * b.height, b);
+  }
+  cv.addEventListener('pointermove', (e) => { if (!src) return; const b = cv.getBoundingClientRect(); moveTo(Math.floor(((e.clientX - b.left) / b.width) * src.width), Math.floor(((e.clientY - b.top) / b.height) * src.height)); });
+  cv.addEventListener('pointerleave', () => (lens.style.display = 'none'));
+  cv.addEventListener('click', () => save());
+  cv.addEventListener('keydown', (e) => { const s = e.shiftKey ? 10 : 1, d: Record<string, [number, number]> = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }; if (d[e.key]) { e.preventDefault(); moveTo(cx + d[e.key][0], cy + d[e.key][1]); } else if (e.key === 'Enter') save(); });
+  cv.addEventListener('blur', () => (lens.style.display = 'none'));
+  function save() { const h = toHex(cur); copy(h); if (saved[0] !== h) { saved.unshift(h); saved.splice(40); localStorage.setItem('ftd:picked', JSON.stringify(saved)); } renderSaved(); }
+  function renderSaved() { $('#pp-saved').innerHTML = saved.length ? saved.map((h) => `<button type="button" data-h="${h}" title="${h}" style="background:${h}"></button>`).join('') : `<span class="hint">${tr('Todavía nada', 'Nothing yet')}</span>`; }
+  $('#pp-saved').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); });
+  $('#pp-fmts').addEventListener('click', (e) => { const d = (e.target as HTMLElement).closest('dd'); if (d) copy(d.textContent!); });
+  $('#pp-copyall').addEventListener('click', () => saved.length && copy(saved.join('\n')));
+  $('#pp-clear').addEventListener('click', () => { saved.length = 0; localStorage.removeItem('ftd:picked'); renderSaved(); });
+  $('#pp-r').addEventListener('input', () => src && show(sample(cx, cy)));
+  if ('EyeDropper' in window) { $('#pp-eye').hidden = false; $('#pp-eye').addEventListener('click', async () => { try { const r = await new (window as any).EyeDropper().open(); const h = r.sRGBHex as string; const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as RGB; show(c); save(); } catch {} }); }
+  imageInput($('#pp-drop'), $<HTMLInputElement>('#pp-file'), async ([f]) => {
+    src = await loadCanvas(f); cv.width = src.width; cv.height = src.height; const x = cv.getContext('2d', { willReadFrequently: true })!; x.drawImage(src, 0, 0); data = x.getImageData(0, 0, src.width, src.height);
+    $('#pp-drop').hidden = true; $('#pp-work').hidden = false; cx = src.width >> 1; cy = src.height >> 1; show(sample(cx, cy)); renderSaved(); cv.focus();
+  });
+  renderSaved();
+</script>

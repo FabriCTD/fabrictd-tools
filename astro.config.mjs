@@ -31,7 +31,7 @@ export default defineConfig({
       generateSW: {
         navigateFallback: null,
         globPatterns: ['**/*.{html,js,css,svg,png,woff2,webmanifest}'],
-        globIgnores: ['**/heic-to*'],
+        globIgnores: ['**/heic-to*', 'og/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Heavy codecs aren't precached: they're cached the first time a tool uses them.
         runtimeCaching: [{ urlPattern: /(\.wasm|heic-to[^/]*\.js)$/, handler: 'CacheFirst', options: { cacheName: 'wasm', expiration: { maxEntries: 40 } } }],

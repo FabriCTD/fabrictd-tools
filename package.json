@@ -41,5 +41,9 @@
     "utif": "^3.1.0",
     "vite-plugin-pwa": "^2.0.0",
     "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "geist": "^1.9.2"
   }
 }

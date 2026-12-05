@@ -1,0 +1,87 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="px-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen', 'Drop an image')}</strong><span class="hint">{L('Sacamos sus colores principales, ordenados por presencia', 'We pull its main colours, sorted by presence')}</span></div>
+  <input type="file" id="px-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="px-work" hidden>
+    <div class="stack">
+      <div class="imgw"><canvas id="px-c"></canvas><svg id="px-dots"></svg></div>
+      <div class="bar" id="px-bar"></div>
+    </div>
+    <aside class="panel stack">
+      <label><span class="label-row">{L('Colores', 'Colours')}<b class="mono" id="px-nv"></b></span><input type="range" id="px-n" min="2" max="16" value="6" /></label>
+      <label>{L('Método', 'Method')}<select id="px-m"><option value="km">{L('K-means en OKLab (más fiel)', 'K-means in OKLab (most faithful)')}</option><option value="mc">{L('Median cut (más variado)', 'Median cut (more varied)')}</option></select></label>
+      <label>{L('Orden', 'Order')}<select id="px-o"><option value="pop">{L('Por presencia', 'By presence')}</option><option value="hue">{L('Por tono', 'By hue')}</option><option value="lum">{L('Por brillo', 'By lightness')}</option></select></label>
+      <label class="check"><input type="checkbox" id="px-vivid" />{L('Priorizar colores vivos', 'Favour vivid colours')}</label>
+      <div class="list" id="px-list"></div>
+      <div class="row"><div class="seg" id="px-fmt"><button type="button" data-value="hex" aria-pressed="true">HEX</button><button type="button" data-value="css" aria-pressed="false">CSS</button><button type="button" data-value="json" aria-pressed="false">JSON</button></div><span class="spacer"></span><button class="btn sm" type="button" id="px-copy">{L('Copiar', 'Copy')}</button></div>
+      <a class="btn sm" id="px-open">{L('Abrir en el generador de paletas', 'Open in palette generator')}</a>
+    </aside>
+  </div>
+</div>
+<style>
+  .imgw { position: relative; line-height: 0; width: fit-content; max-width: 100%; } .imgw canvas { max-width: 100%; max-height: 60vh; border-radius: 10px; }
+  #px-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .bar { display: flex; height: 46px; border-radius: 10px; overflow: hidden; }
+  .bar :global(i) { min-width: 4px; }
+  .list { display: grid; gap: 4px; }
+  .list :global(button) { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 4px; border: 0; border-radius: 8px; background: none; cursor: pointer; font: 13px var(--mono); color: var(--ink); text-align: left; }
+  .list :global(button:hover) { background: var(--sunk); } .list :global(i) { width: 28px; height: 28px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); } .list :global(small) { color: var(--ink-3); }
+</style>
+<script>
+  import { $, seg, copy } from '../lib/ui';
+  import { imageInput, loadCanvas } from '../lib/img';
+  import { toHex, rgbToOklab, oklabToRgb, rgbToOklch, nearestName, type RGB } from '../lib/color';
+  import { href } from '../i18n';
+  type Cl = { c: RGB; n: number; pos: [number, number] };
+  let px: { lab: number[]; x: number; y: number }[] = [], res: Cl[] = [], W = 0, H = 0, timer = 0;
+  const fmt = seg($('#px-fmt'), () => {});
+  const v = (s: string) => $<HTMLInputElement>(s).value;
+  ['#px-n', '#px-m', '#px-o', '#px-vivid'].forEach((s) => $(s).addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(run, 60); }));
+  function kmeans(k: number) {
+    const vivid = $<HTMLInputElement>('#px-vivid').checked, w = px.map((p) => (vivid ? 1 + Math.hypot(p.lab[1], p.lab[2]) * 8 : 1));
+    // k-means++ seeding (deterministic)
+    const cent: number[][] = [px[(px.length / 2) | 0].lab.slice()]; let seed = 12345; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    while (cent.length < k) { const d = px.map((p, i) => Math.min(...cent.map((c) => (c[0] - p.lab[0]) ** 2 + (c[1] - p.lab[1]) ** 2 + (c[2] - p.lab[2]) ** 2)) * w[i]); let s = d.reduce((a, b) => a + b, 0) * rnd(); let i = 0; while (s > d[i] && i < d.length - 1) s -= d[i++]; cent.push(px[i].lab.slice()); }
+    const asg = new Int32Array(px.length);
+    for (let it = 0; it < 14; it++) {
+      px.forEach((p, i) => { let bi = 0, bd = 1e9; cent.forEach((c, j) => { const q = (c[0] - p.lab[0]) ** 2 + (c[1] - p.lab[1]) ** 2 + (c[2] - p.lab[2]) ** 2; if (q < bd) { bd = q; bi = j; } }); asg[i] = bi; });
+      const sum = cent.map(() => [0, 0, 0, 0]); px.forEach((p, i) => { const s = sum[asg[i]]; s[0] += p.lab[0] * w[i]; s[1] += p.lab[1] * w[i]; s[2] += p.lab[2] * w[i]; s[3] += w[i]; });
+      sum.forEach((s, j) => { if (s[3]) cent[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+    }
+    return cent.map((c, j) => { const mine = px.filter((_, i) => asg[i] === j); let best = mine[0], bd = 1e9; for (const p of mine) { const q = (c[0] - p.lab[0]) ** 2 + (c[1] - p.lab[1]) ** 2 + (c[2] - p.lab[2]) ** 2; if (q < bd) { bd = q; best = p; } } return { c: oklabToRgb(c as RGB).map((x) => Math.min(1, Math.max(0, x))) as RGB, n: mine.length, pos: best ? [best.x, best.y] as [number, number] : [0, 0] as [number, number] }; }).filter((c) => c.n);
+  }
+  function medianCut(k: number) {
+    let boxes = [px.slice()];
+    while (boxes.length < k) {
+      boxes.sort((a, b) => b.length - a.length); const b = boxes.shift()!; if (b.length < 2) { boxes.push(b); break; }
+      const rng = [0, 1, 2].map((ch) => { const vs = b.map((p) => p.lab[ch]); return Math.max(...vs) - Math.min(...vs); }), ch = rng.indexOf(Math.max(...rng));
+      b.sort((p, q) => p.lab[ch] - q.lab[ch]); boxes.push(b.slice(0, b.length >> 1), b.slice(b.length >> 1));
+    }
+    return boxes.map((b) => { const m = [0, 1, 2].map((ch) => b.reduce((a, p) => a + p.lab[ch], 0) / b.length); const mid = b[b.length >> 1]; return { c: oklabToRgb(m as RGB).map((x) => Math.min(1, Math.max(0, x))) as RGB, n: b.length, pos: [mid.x, mid.y] as [number, number] }; });
+  }
+  function run() {
+    $('#px-nv').textContent = v('#px-n'); if (!px.length) return;
+    res = v('#px-m') === 'km' ? kmeans(+v('#px-n')) : medianCut(+v('#px-n'));
+    const o = v('#px-o'); res.sort((a, b) => (o === 'pop' ? b.n - a.n : o === 'hue' ? rgbToOklch(a.c)[2] - rgbToOklch(b.c)[2] : rgbToOklch(b.c)[0] - rgbToOklch(a.c)[0]));
+    const tot = res.reduce((a, b) => a + b.n, 0);
+    $('#px-bar').innerHTML = res.map((r) => `<i style="flex:${r.n};background:${toHex(r.c)}"></i>`).join('');
+    $('#px-list').innerHTML = res.map((r) => `<button type="button" data-h="${toHex(r.c)}"><i style="background:${toHex(r.c)}"></i><span>${toHex(r.c)} <small>${nearestName(r.c)[0]}</small></span><small>${((r.n / tot) * 100).toFixed(1)}%</small></button>`).join('');
+    $('#px-dots').setAttribute('viewBox', `0 0 ${W} ${H}`); const rr = Math.max(W, H) / 45;
+    $('#px-dots').innerHTML = res.map((r) => `<circle cx="${r.pos[0]}" cy="${r.pos[1]}" r="${rr}" fill="${toHex(r.c)}" stroke="#fff" stroke-width="${rr / 4}" style="filter:drop-shadow(0 1px 3px rgb(0 0 0/.5))"/>`).join('');
+    ($('#px-open') as HTMLAnchorElement).href = href(document.documentElement.lang as any, 'palette-generator') + '#' + res.map((r) => toHex(r.c).slice(1)).join('-');
+  }
+  $('#px-list').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); });
+  $('#px-copy').addEventListener('click', () => { const hx = res.map((r) => toHex(r.c)), f = fmt.get(); copy(f === 'hex' ? hx.join('\n') : f === 'css' ? `:root {\n${hx.map((h, i) => `  --c${i + 1}: ${h};`).join('\n')}\n}` : JSON.stringify(hx)); });
+  imageInput($('#px-drop'), $<HTMLInputElement>('#px-file'), async ([f]) => {
+    const src = await loadCanvas(f, 1400); W = src.width; H = src.height; const c = $<HTMLCanvasElement>('#px-c'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(src, 0, 0);
+    const k = Math.min(1, 160 / Math.max(W, H)), w = Math.max(1, (W * k) | 0), h = Math.max(1, (H * k) | 0), sm = document.createElement('canvas'); sm.width = w; sm.height = h;
+    const sx = sm.getContext('2d', { willReadFrequently: true })!; sx.drawImage(src, 0, 0, w, h); const d = sx.getImageData(0, 0, w, h).data;
+    px = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i + 3] < 128) continue; px.push({ lab: rgbToOklab([d[i] / 255, d[i + 1] / 255, d[i + 2] / 255]) as unknown as number[], x: (x + .5) / k, y: (y + .5) / k }); }
+    $('#px-drop').hidden = true; $('#px-work').hidden = false; run();
+  });
+</script>

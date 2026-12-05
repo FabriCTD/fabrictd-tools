@@ -1,0 +1,96 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="split2">
+    <div class="stack">
+      <div class="prev" id="gr-prev"><div id="gr-mesh"></div></div>
+      <div class="bar" id="gr-bar" title={L('Clic para agregar un color', 'Click to add a colour')}></div>
+      <div class="stops" id="gr-stops"></div>
+      <div class="presets" id="gr-pre"></div>
+    </div>
+    <aside class="panel stack">
+      <div class="seg" id="gr-type"><button type="button" data-value="linear" aria-pressed="true">{L('Lineal', 'Linear')}</button><button type="button" data-value="radial" aria-pressed="false">Radial</button><button type="button" data-value="conic" aria-pressed="false">{L('Cónico', 'Conic')}</button><button type="button" data-value="mesh" aria-pressed="false">Mesh</button></div>
+      <label id="gr-angw"><span class="label-row">{L('Ángulo', 'Angle')}<b class="mono" id="gr-av"></b></span><input type="range" id="gr-a" min="0" max="360" value="135" /></label>
+      <div class="row nowrap" id="gr-posw" hidden><label><span class="label-row">X<b class="mono" id="gr-xv"></b></span><input type="range" id="gr-x" min="0" max="100" value="50" /></label><label><span class="label-row">Y<b class="mono" id="gr-yv"></b></span><input type="range" id="gr-y" min="0" max="100" value="50" /></label></div>
+      <label id="gr-shw" hidden>{L('Forma', 'Shape')}<select id="gr-sh"><option value="circle">{L('Círculo', 'Circle')}</option><option value="ellipse">{L('Elipse', 'Ellipse')}</option></select></label>
+      <label>{L('Interpolación', 'Interpolation')}<select id="gr-in"><option value="">sRGB ({L('clásica', 'classic')})</option><option value="oklab">OKLab ({L('sin zona gris', 'no grey dead zone')})</option><option value="oklch">OKLCH ({L('más vibrante', 'more vivid')})</option></select></label>
+      <label class="check"><input type="checkbox" id="gr-noise" />{L('Agregar grano', 'Add grain')}</label>
+      <button class="btn" type="button" id="gr-rand">{L('Aleatorio', 'Random')}</button>
+      <pre class="out mono" id="gr-css"></pre>
+      <div class="row"><button class="btn" type="button" data-copy="#gr-css">{L('Copiar CSS', 'Copy CSS')}</button><span class="spacer"></span><label style="width:92px"><input type="number" id="gr-w" value="1920" min="16" max="8000" aria-label="W" /></label>×<label style="width:92px"><input type="number" id="gr-h" value="1080" min="16" max="8000" aria-label="H" /></label><button class="btn primary" type="button" id="gr-png">PNG</button></div>
+    </aside>
+  </div>
+</div>
+<style>
+  .prev { position: relative; height: min(50vh, 420px); border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+  #gr-mesh { position: absolute; inset: 0; }
+  .prev.grain::after { content: ''; position: absolute; inset: 0; opacity: .18; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .bar { position: relative; height: 34px; border-radius: 9px; cursor: copy; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); margin: 0 9px; }
+  .bar :global(span) { position: absolute; top: -5px; width: 18px; height: 44px; margin-left: -9px; border-radius: 6px; border: 3px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .45); cursor: ew-resize; touch-action: none; }
+  .bar :global(span.on) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stops { display: grid; gap: 6px; }
+  .stops :global(.st) { display: grid; grid-template-columns: 36px 1fr 80px 32px; gap: 8px; align-items: center; }
+  .stops :global(input[type=color]) { width: 36px; height: 34px; border-radius: 8px; }
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; }
+  .presets :global(button) { height: 40px; border-radius: 8px; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
+  .nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+</style>
+<script>
+  import { $, $$, seg, tr, download, wireCopy, rand } from '../lib/ui';
+  import { parse, toHex, oklchFit, rgbToOklch } from '../lib/color';
+  type Stop = { c: string; p: number; x?: number; y?: number };
+  let stops: Stop[] = [{ c: '#ff6a3d', p: 0, x: 15, y: 20 }, { c: '#f9c74f', p: 50, x: 85, y: 15 }, { c: '#4361ee', p: 100, x: 70, y: 85 }], sel = 0;
+  const type = seg($('#gr-type'), () => { const t = type.get(); $('#gr-angw').hidden = t === 'radial' || t === 'mesh'; $('#gr-posw').hidden = t === 'linear' || t === 'mesh'; $('#gr-shw').hidden = t !== 'radial'; render(); });
+  wireCopy();
+  const v = (s: string) => $<HTMLInputElement>(s).value;
+  const PRE = [['#ff6a3d', '#f9c74f', '#4361ee'], ['#0f2027', '#2c5364'], ['#ee9ca7', '#ffdde1'], ['#00c6ff', '#0072ff'], ['#f7971e', '#ffd200'], ['#8360c3', '#2ebf91'], ['#fc466b', '#3f5efb'], ['#c9d6ff', '#e2e2e2'], ['#11998e', '#38ef7d'], ['#000000', '#434343'], ['#fdfbfb', '#ebedee'], ['#ff9a9e', '#fecfef', '#a18cd1'], ['#43cea2', '#185a9d'], ['#f12711', '#f5af19'], ['#1e3c72', '#2a5298'], ['#ffecd2', '#fcb69f']];
+  $('#gr-pre').innerHTML = PRE.map((p, i) => `<button type="button" data-i="${i}" style="background:linear-gradient(135deg,${p.join(',')})" aria-label="preset ${i + 1}"></button>`).join('');
+  function css(): string {
+    const t = type.get(), s = [...stops].sort((a, b) => a.p - b.p), sp = v('#gr-in') ? ` in ${v('#gr-in')}` : '', list = s.map((x) => `${x.c} ${x.p}%`).join(', ');
+    if (t === 'linear') return `linear-gradient(${v('#gr-a')}deg${sp}, ${list})`;
+    if (t === 'radial') return `radial-gradient(${v('#gr-sh')} at ${v('#gr-x')}% ${v('#gr-y')}%${sp}, ${list})`;
+    if (t === 'conic') return `conic-gradient(from ${v('#gr-a')}deg at ${v('#gr-x')}% ${v('#gr-y')}%${sp}, ${list})`;
+    const bg = s[0].c; return stops.map((x) => `radial-gradient(at ${x.x ?? 50}% ${x.y ?? 50}%, ${x.c} 0px, transparent 55%)`).join(',\n  ') + `,\n  ${bg}`;
+  }
+  function render() {
+    $('#gr-av').textContent = v('#gr-a') + '°'; $('#gr-xv').textContent = v('#gr-x') + '%'; $('#gr-yv').textContent = v('#gr-y') + '%';
+    const g = css(); $('#gr-mesh').style.background = g.replace(/\n\s*/g, ' '); $('#gr-prev').classList.toggle('grain', $<HTMLInputElement>('#gr-noise').checked);
+    $('#gr-css').textContent = `background: ${g};`;
+    const s = [...stops].sort((a, b) => a.p - b.p); $('#gr-bar').style.background = `linear-gradient(90deg${v('#gr-in') ? ' in ' + v('#gr-in') : ''}, ${s.map((x) => `${x.c} ${x.p}%`).join(', ')})`;
+    $('#gr-bar').innerHTML = stops.map((x, i) => `<span data-i="${i}" class="${i === sel ? 'on' : ''}" style="left:${x.p}%;background:${x.c}" tabindex="0" role="slider" aria-valuenow="${x.p}"></span>`).join('');
+    $('#gr-stops').innerHTML = stops.map((x, i) => `<div class="st" data-i="${i}"><input type="color" value="${x.c}" data-f="c"><input class="mono" value="${x.c}" data-f="t" spellcheck="false"><input type="number" min="0" max="100" value="${x.p}" data-f="p" aria-label="%">${stops.length > 2 ? `<button class="btn sm ghost" type="button" data-f="d" aria-label="${tr('Quitar', 'Remove')}">×</button>` : '<span></span>'}</div>`).join('');
+  }
+  $('#gr-stops').addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement, i = +t.closest<HTMLElement>('[data-i]')!.dataset.i!, f = t.dataset.f; sel = i;
+    if (f === 'c') stops[i].c = t.value; else if (f === 't') { const c = parse(t.value); if (!c) return; stops[i].c = toHex(c); } else if (f === 'p') stops[i].p = Math.max(0, Math.min(100, +t.value));
+    const keep = document.activeElement as HTMLInputElement; render(); const again = $(`#gr-stops [data-i="${i}"] [data-f="${f}"]`) as HTMLInputElement; if (keep && again && f !== 'c') { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch {} }
+  });
+  $('#gr-stops').addEventListener('click', (e) => { const t = e.target as HTMLElement; if (t.dataset.f === 'd') { stops.splice(+t.closest<HTMLElement>('[data-i]')!.dataset.i!, 1); sel = 0; render(); } });
+  let drag = -1;
+  $('#gr-bar').addEventListener('pointerdown', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('span'), b = $('#gr-bar').getBoundingClientRect(), p = Math.round(((e.clientX - b.left) / b.width) * 100);
+    if (t) { drag = sel = +t.dataset.i!; $('#gr-bar').setPointerCapture(e.pointerId); render(); return; }
+    // add a stop with the colour currently at that position (interpolated in OKLCH)
+    const s = [...stops].sort((a, b2) => a.p - b2.p); let a = s[0], z = s[s.length - 1]; for (let i = 0; i < s.length - 1; i++) if (p >= s[i].p && p <= s[i + 1].p) { a = s[i]; z = s[i + 1]; }
+    const k = z.p === a.p ? 0 : (p - a.p) / (z.p - a.p), A = rgbToOklch(parse(a.c)!), Z = rgbToOklch(parse(z.c)!), dh = ((Z[2] - A[2] + 540) % 360) - 180;
+    stops.push({ c: toHex(oklchFit(A[0] + (Z[0] - A[0]) * k, A[1] + (Z[1] - A[1]) * k, A[2] + dh * k)), p, x: rand(100), y: rand(100) }); sel = stops.length - 1; render();
+  });
+  $('#gr-bar').addEventListener('pointermove', (e) => { if (drag < 0) return; const b = $('#gr-bar').getBoundingClientRect(); stops[drag].p = Math.max(0, Math.min(100, Math.round(((e.clientX - b.left) / b.width) * 100))); render(); });
+  $('#gr-bar').addEventListener('pointerup', () => (drag = -1));
+  $('#gr-bar').addEventListener('keydown', (e) => { const t = (e.target as HTMLElement).closest<HTMLElement>('span'); if (!t) return; const i = +t.dataset.i!, d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (!d) return; e.preventDefault(); stops[i].p = Math.max(0, Math.min(100, stops[i].p + d * (e.shiftKey ? 10 : 1))); sel = i; render(); ($(`#gr-bar [data-i="${i}"]`) as HTMLElement).focus(); });
+  $('#gr-pre').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-i]'); if (!b) return; const p = PRE[+b.dataset.i!]; stops = p.map((c, i) => ({ c, p: Math.round((i / (p.length - 1)) * 100), x: [15, 85, 70, 25][i % 4], y: [20, 15, 85, 80][i % 4] })); sel = 0; render(); });
+  $('#gr-rand').addEventListener('click', () => { const n = 2 + rand(3), h = rand(360); stops = Array.from({ length: n }, (_, i) => ({ c: toHex(oklchFit(.55 + Math.random() * .35, .1 + Math.random() * .12, h + i * (40 + rand(80)))), p: Math.round((i / (n - 1)) * 100), x: rand(100), y: rand(100) })); $<HTMLInputElement>('#gr-a').value = String(rand(360)); render(); });
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', render));
+  $('#gr-png').addEventListener('click', async () => {
+    const W = Math.max(16, +v('#gr-w')), H = Math.max(16, +v('#gr-h')), noise = $<HTMLInputElement>('#gr-noise').checked;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${W}px;height:${H}px;background:${css().replace(/\n\s*/g, ' ').replace(/"/g, "'")}"></div></foreignObject>${noise ? `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#n)" opacity=".14" style="mix-blend-mode:overlay"/>` : ''}</svg>`;
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+    const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(img, 0, 0); c.toBlob((b) => b && download(b, `degradado-${W}x${H}.png`));
+  });
+  render();
+</script>

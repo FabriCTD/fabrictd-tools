@@ -6,8 +6,31 @@ interface Props { lang: Lang }
 const { lang } = Astro.props;
 const L = t(lang);
 const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.id) })).filter((g) => g.tools.length);
+const es = lang === 'es';
+const site = 'https://fabrictd.com';
+const title = es ? `Herramientas online gratis: imágenes, PDF, QR y más · FabriCTD` : `Free online tools: images, PDF, QR and more · FabriCTD`;
+const desc = es ? `${tools.length} herramientas gratis que funcionan en tu navegador: comprimir y convertir imágenes, PDF, códigos QR, colores, texto y desarrollo. Sin anuncios, sin registro y sin subir archivos.` : `${tools.length} free tools that run in your browser: compress and convert images, PDF, QR codes, colours, text and developer utilities. No ads, no sign-up, no uploads.`;
+const faq = es ? [
+  ['¿Qué es FabriCTD?', `FabriCTD es una colección de ${tools.length} herramientas online gratuitas y de código abierto que funcionan dentro de tu navegador: compresión y conversión de imágenes, PDF, códigos QR, colores, texto, desarrollo y calculadoras.`],
+  ['¿Es gratis? ¿Tiene anuncios?', 'Es completamente gratis, sin anuncios, sin cuentas, sin marcas de agua y sin límites. El código está en GitHub con licencia MIT.'],
+  ['¿Mis archivos se suben a algún servidor?', 'No. Las herramientas procesan todo localmente en tu dispositivo con WebAssembly y APIs del navegador; tus archivos nunca se suben. Solo el conversor de monedas, el test de velocidad y la info de IP consultan un servicio propio, sin guardar datos.'],
+  ['¿Funciona sin internet?', 'Sí. Es una app web progresiva (PWA): después de la primera visita funciona sin conexión y se puede instalar en el celular o la computadora.'],
+] : [
+  ['What is FabriCTD?', `FabriCTD is a collection of ${tools.length} free, open-source online tools that run inside your browser: image compression and conversion, PDF, QR codes, colour, text, developer utilities and calculators.`],
+  ['Is it free? Are there ads?', 'It is completely free, with no ads, no accounts, no watermarks and no limits. The code is on GitHub under the MIT licence.'],
+  ['Are my files uploaded to a server?', 'No. The tools process everything locally on your device using WebAssembly and browser APIs; your files are never uploaded. Only the currency converter, speed test and IP info call our own service, storing nothing.'],
+  ['Does it work offline?', 'Yes. It is a progressive web app (PWA): after the first visit it works offline and can be installed on your phone or computer.'],
+];
+const ld = [{
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'CollectionPage', '@id': site + href(lang), url: site + href(lang), name: title, description: desc, inLanguage: lang, isPartOf: { '@id': site + '/#web' }, mainEntity: { '@id': site + href(lang) + '#list' } },
+    { '@type': 'ItemList', '@id': site + href(lang) + '#list', numberOfItems: tools.length, itemListElement: tools.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name[lang], url: site + href(lang, x.slug) })) },
+    { '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+  ],
+}];
 ---
-<Base lang={lang} title={lang === 'es' ? 'FabriCTD · Herramientas online gratis' : 'FabriCTD · Free online tools'}>
+<Base lang={lang} title={title} description={desc} ld={ld}>
   <section class="pad hero">
     <h1>{L.heroTitle}</h1>
     <p class="muted">{L.heroSub}</p>
@@ -24,7 +47,7 @@ const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.i
 
   <section class="pad" id="list">
     {groups.map((g) => (
-      <div class="group" data-group={g.id}>
+      <div class="group" data-group={g.id} id={g.id}>
         <h2><span>{g.name[lang]}</span><small>{g.tools.length}</small></h2>
         <ul class="cards">
           {g.tools.map((x) => (
@@ -43,9 +66,23 @@ const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.i
     ))}
     <p id="empty" class="faint" hidden>{L.noResults}</p>
   </section>
+
+  <section class="pad about">
+    <h2>{es ? 'Sobre FabriCTD' : 'About FabriCTD'}</h2>
+    <div class="faq">{faq.map(([q, a]) => <details><summary>{q}</summary><p>{a}</p></details>)}</div>
+  </section>
 </Base>
 
 <style>
+  .about { margin-top: 48px; max-width: 80ch; }
+  .about h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 12px; }
+  .faq { display: grid; gap: 6px; }
+  .faq details { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 0 14px; }
+  .faq summary { cursor: pointer; padding: 11px 0; font-size: 14px; font-weight: 500; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: '+'; color: var(--ink-3); }
+  .faq details[open] summary::after { content: '−'; }
+  .faq p { margin: 0; padding: 0 0 12px; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
   .hero { padding-top: 56px; padding-bottom: 8px; }
   h1 { font-size: clamp(40px, 7vw, 76px); line-height: .98; letter-spacing: -.045em; font-weight: 600; margin: 0 0 14px; }
   .hero p { margin: 0 0 30px; font-size: 17px; max-width: 46ch; }
@@ -109,6 +146,7 @@ const groups = cats.map((c) => ({ ...c, tools: tools.filter((x) => x.cat === c.i
     if (!favs.length && cat === 'fav') { cat = ''; chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.cat === ''))); }
   }
 
+  const pre = new URLSearchParams(location.search).get('q'); if (pre) { q.value = pre; apply(); }
   q.addEventListener('input', apply);
   q.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { const first = cards.find((c) => !c.hidden); if (first) location.href = first.querySelector('a')!.href; }

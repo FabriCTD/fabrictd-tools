@@ -1,0 +1,58 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="row">
+    <input type="color" id="tw-pick" value="#e2531b" aria-label={L('Color', 'Colour')} class="pk" />
+    <label style="flex:1;min-width:180px">{L('Color base', 'Base colour')}<input id="tw-in" class="mono" value="#e2531b" spellcheck="false" /></label>
+    <label style="width:160px">{L('Nombre', 'Name')}<input id="tw-name" class="mono" value="brand" spellcheck="false" /></label>
+    <label style="width:200px">{L('Anclar el color en', 'Anchor colour at')}<select id="tw-anc"><option value="auto">{L('El paso más cercano', 'Nearest step')}</option><option value="500">500</option></select></label>
+  </div>
+  <div class="scale" id="tw-scale"></div>
+  <div class="panel stack">
+    <div class="row"><div class="seg" id="tw-fmt"><button type="button" data-value="v4" aria-pressed="true">Tailwind v4</button><button type="button" data-value="v3" aria-pressed="false">Tailwind v3</button><button type="button" data-value="css" aria-pressed="false">CSS</button><button type="button" data-value="scss" aria-pressed="false">SCSS</button><button type="button" data-value="json" aria-pressed="false">JSON</button></div><span class="spacer"></span><button class="btn" type="button" data-copy="#tw-code">{L('Copiar', 'Copy')}</button></div>
+    <pre class="out mono" id="tw-code"></pre>
+  </div>
+  <p class="hint">{L('La escala se calcula en OKLCH: el brillo sube y baja de forma pareja y el tono no se vuelve gris ni se corre hacia otro color. Los números indican el contraste contra blanco / negro.', 'The scale is computed in OKLCH: lightness steps evenly and the hue neither greys out nor drifts. Numbers show contrast against white / black.')}</p>
+</div>
+<style>
+  .pk { width: 52px; height: 52px; border-radius: 12px; align-self: end; }
+  .scale { display: grid; grid-template-columns: repeat(11, 1fr); border-radius: 12px; overflow: hidden; }
+  .scale :global(button) { border: 0; padding: 12px 6px 10px; min-height: 120px; display: grid; align-content: end; gap: 3px; cursor: pointer; font: 11px var(--mono); text-align: left; }
+  .scale :global(b) { font-size: 13px; } .scale :global(.anc) { box-shadow: inset 0 0 0 3px currentColor; }
+  @media (max-width: 720px) { .scale { grid-template-columns: repeat(4, 1fr); } }
+  pre { white-space: pre; overflow: auto; max-height: 360px; font-size: 12.5px; }
+</style>
+<script>
+  import { $, seg, copy, persist, wireCopy } from '../lib/ui';
+  import { parse, toHex, rgbToOklch, contrast, scale, type RGB } from '../lib/color';
+  const inp = $<HTMLInputElement>('#tw-in'), pick = $<HTMLInputElement>('#tw-pick');
+  let rows: { step: number; rgb: RGB }[] = [];
+  const fmt = seg($('#tw-fmt'), code);
+  persist('tw', [inp, $<HTMLInputElement>('#tw-name'), $<HTMLSelectElement>('#tw-anc')]);
+  wireCopy();
+  const ok = (c: RGB) => { const [l, ch, h] = rgbToOklch(c); return `oklch(${(l * 100).toFixed(1)}% ${ch.toFixed(3)} ${h.toFixed(1)})`; };
+  function run() {
+    const c = parse(inp.value); if (!c) return; pick.value = toHex(c);
+    rows = scale(c, $<HTMLSelectElement>('#tw-anc').value === 'auto');
+    const W: RGB = [1, 1, 1], K: RGB = [0, 0, 0];
+    $('#tw-scale').innerHTML = rows.map((r) => { const hx = toHex(r.rgb), cw = contrast(r.rgb, W), ck = contrast(r.rgb, K), fg = cw > ck ? '#fff' : '#000'; return `<button type="button" data-h="${hx}" style="background:${hx};color:${fg}" class="${toHex(r.rgb) === toHex(c) ? 'anc' : ''}"><b>${r.step}</b>${hx}<span style="opacity:.75">${cw.toFixed(1)} / ${ck.toFixed(1)}</span></button>`; }).join('');
+    code();
+  }
+  function code() {
+    if (!rows.length) return; const n = $<HTMLInputElement>('#tw-name').value.trim().replace(/\s+/g, '-') || 'brand', f = fmt.get();
+    const o = f === 'v4' ? `@theme {\n${rows.map((r) => `  --color-${n}-${r.step}: ${ok(r.rgb)};`).join('\n')}\n}`
+      : f === 'v3' ? `// tailwind.config.js → theme.extend.colors\n${n}: {\n${rows.map((r) => `  ${r.step}: '${toHex(r.rgb)}',`).join('\n')}\n},`
+      : f === 'css' ? `:root {\n${rows.map((r) => `  --${n}-${r.step}: ${toHex(r.rgb)};`).join('\n')}\n}`
+      : f === 'scss' ? rows.map((r) => `$${n}-${r.step}: ${toHex(r.rgb)};`).join('\n')
+      : JSON.stringify({ [n]: Object.fromEntries(rows.map((r) => [r.step, toHex(r.rgb)])) }, null, 2);
+    $('#tw-code').textContent = o;
+  }
+  inp.addEventListener('input', run); pick.addEventListener('input', () => { inp.value = pick.value; run(); });
+  $('#tw-name').addEventListener('input', code); $('#tw-anc').addEventListener('input', run);
+  $('#tw-scale').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); });
+  run();
+</script>

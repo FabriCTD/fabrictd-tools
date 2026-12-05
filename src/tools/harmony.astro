@@ -1,0 +1,77 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="row">
+    <input type="color" id="hm-pick" value="#2f6fde" class="pk" aria-label={L('Color', 'Colour')} />
+    <label style="flex:1;min-width:180px">{L('Color base', 'Base colour')}<input id="hm-in" class="mono" value="#2f6fde" spellcheck="false" /></label>
+    <label style="width:190px">{L('Rueda', 'Wheel')}<select id="hm-sp"><option value="ok">{L('OKLCH (perceptual)', 'OKLCH (perceptual)')}</option><option value="hsl">{L('HSL (clásica)', 'HSL (classic)')}</option><option value="ryb">{L('RYB (de pintor)', 'RYB (painter’s)')}</option></select></label>
+  </div>
+  <div class="split2">
+    <div class="panel wheelw"><svg id="hm-wheel" viewBox="-110 -110 220 220"></svg></div>
+    <div class="stack" id="hm-list"></div>
+  </div>
+</div>
+<style>
+  .pk { width: 52px; height: 52px; border-radius: 12px; align-self: end; }
+  .wheelw { display: grid; place-items: center; } #hm-wheel { width: min(100%, 340px); }
+  #hm-list :global(.h) { display: grid; gap: 6px; } #hm-list :global(.h > span) { font-size: 13px; font-weight: 600; } #hm-list :global(.h small) { color: var(--ink-3); font-weight: 400; margin-left: 6px; }
+  #hm-list :global(.sw) { display: flex; border-radius: 10px; overflow: hidden; height: 64px; }
+  #hm-list :global(.sw button) { flex: 1; border: 0; cursor: pointer; font: 11px var(--mono); display: grid; align-items: end; padding: 6px; text-align: left; }
+  #hm-list :global(.h:hover .sw), #hm-list :global(.h.on .sw) { box-shadow: 0 0 0 2px var(--accent); }
+</style>
+<script>
+  import { $, copy, tr, persist } from '../lib/ui';
+  import { parse, toHex, rgbToOklch, oklchFit, rgbToHsl, hslToRgb, contrast, type RGB } from '../lib/color';
+  const inp = $<HTMLInputElement>('#hm-in'), pick = $<HTMLInputElement>('#hm-pick');
+  persist('harmony', [inp, $<HTMLSelectElement>('#hm-sp')]);
+  const H: [string, string, string, number[]][] = [
+    ['comp', 'Complementario', 'Complementary', [0, 180]], ['split', 'Complementario dividido', 'Split complementary', [0, 150, 210]], ['ana', 'Análogos', 'Analogous', [-30, 0, 30]],
+    ['tri', 'Tríada', 'Triadic', [0, 120, 240]], ['tet', 'Tétrada (rectángulo)', 'Tetradic (rectangle)', [0, 60, 180, 240]], ['sq', 'Cuadrado', 'Square', [0, 90, 180, 270]],
+    ['mono', 'Monocromático', 'Monochromatic', []], ['shade', 'Neutros teñidos', 'Tinted neutrals', []],
+  ];
+  // RYB ↔ RGB hue mapping (piecewise, Itten wheel)
+  const RYB = [[0, 0], [60, 35], [120, 60], [180, 120], [240, 225], [300, 280], [360, 360]];
+  const map = (h: number, a: number, b: number) => { h = ((h % 360) + 360) % 360; for (let i = 1; i < RYB.length; i++) if (h <= RYB[i][a]) { const p = RYB[i - 1], q = RYB[i], t = (h - p[a]) / (q[a] - p[a] || 1); return p[b] + t * (q[b] - p[b]); } return h; };
+  let active = 'comp';
+  function hueOf(c: RGB, sp: string) { return sp === 'ok' ? rgbToOklch(c)[2] : sp === 'hsl' ? rgbToHsl(c)[0] : map(rgbToHsl(c)[0], 1, 0); }
+  function rotate(c: RGB, d: number, sp: string): RGB {
+    if (sp === 'ok') { const [l, ch, h] = rgbToOklch(c); return oklchFit(l, ch, h + d); }
+    const [h, s, l] = rgbToHsl(c); if (sp === 'hsl') return hslToRgb((h + d + 360) % 360, s, l);
+    return hslToRgb(map(map(h, 1, 0) + d, 0, 1), s, l);
+  }
+  function build(c: RGB, k: string, sp: string): RGB[] {
+    const def = H.find((x) => x[0] === k)!;
+    if (k === 'mono') { const [l, ch, h] = rgbToOklch(c); return [.3, .45, l, .75, .9].map((x, i) => (i === 2 ? c : oklchFit(x, ch * (1 - Math.abs(x - l) * .6), h))); }
+    if (k === 'shade') { const [, , h] = rgbToOklch(c); return [.97, .85, .6, .35, .2].map((x) => oklchFit(x, .015 + (1 - Math.abs(x - .55)) * .015, h)); }
+    return def[3].map((d) => (d === 0 ? c : rotate(c, d, sp)));
+  }
+  function run() {
+    const c = parse(inp.value); if (!c) return; pick.value = toHex(c); const sp = $<HTMLSelectElement>('#hm-sp').value;
+    $('#hm-list').innerHTML = H.map(([k, a, b]) => {
+      const cs = build(c, k, sp);
+      return `<div class="h ${k === active ? 'on' : ''}" data-k="${k}"><span>${tr(a, b)}<small>${cs.map(toHex).join(' ')}</small></span><div class="sw">${cs.map((x) => `<button type="button" data-h="${toHex(x)}" style="background:${toHex(x)};color:${contrast(x, [1, 1, 1]) > 3 ? '#fff' : '#000'}">${toHex(x)}</button>`).join('')}</div></div>`;
+    }).join('');
+    wheel(c, sp);
+  }
+  function wheel(c: RGB, sp: string) {
+    let s = ''; const seg = 72;
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 1) / seg) * Math.PI * 2 - Math.PI / 2, hue = (i / seg) * 360;
+      const col = sp === 'ok' ? oklchFit(.72, .14, hue) : sp === 'hsl' ? hslToRgb(hue, .8, .55) : hslToRgb(map(hue, 0, 1), .8, .55);
+      s += `<path d="M${Math.cos(a0) * 100} ${Math.sin(a0) * 100}A100 100 0 0 1 ${Math.cos(a1) * 100} ${Math.sin(a1) * 100}L${Math.cos(a1) * 62} ${Math.sin(a1) * 62}A62 62 0 0 0 ${Math.cos(a0) * 62} ${Math.sin(a0) * 62}Z" fill="${toHex(col)}" stroke="${toHex(col)}" stroke-width=".6"/>`;
+    }
+    const cs = build(c, active, sp), pts = cs.map((x) => { const h = active === 'mono' || active === 'shade' ? hueOf(c, sp) : hueOf(x, sp), a = (h / 360) * Math.PI * 2 - Math.PI / 2; return [Math.cos(a) * 81, Math.sin(a) * 81, x] as const; });
+    if (pts.length > 1 && !['mono', 'shade'].includes(active)) s += `<path d="M${pts.map((p) => `${p[0]} ${p[1]}`).join('L')}Z" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/>`;
+    s += pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === 0 ? 10 : 8}" fill="${toHex(p[2])}" stroke="#fff" stroke-width="2.5"/>`).join('');
+    s += `<circle r="44" fill="${toHex(c)}"/><text y="4" text-anchor="middle" font-size="11" font-family="ui-monospace" fill="${contrast(c, [1, 1, 1]) > 3 ? '#fff' : '#000'}">${toHex(c)}</text>`;
+    $('#hm-wheel').innerHTML = s; $('#hm-wheel').style.color = 'var(--ink)';
+  }
+  $('#hm-list').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); });
+  $('#hm-list').addEventListener('pointerover', (e) => { const h = (e.target as HTMLElement).closest<HTMLElement>('[data-k]'); if (h && h.dataset.k !== active) { active = h.dataset.k!; document.querySelectorAll('#hm-list .h').forEach((x) => x.classList.toggle('on', x === h)); const c = parse(inp.value); if (c) wheel(c, $<HTMLSelectElement>('#hm-sp').value); } });
+  inp.addEventListener('input', run); pick.addEventListener('input', () => { inp.value = pick.value; run(); }); $('#hm-sp').addEventListener('input', run);
+  run();
+</script>

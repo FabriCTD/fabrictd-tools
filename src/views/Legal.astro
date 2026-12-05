@@ -7,7 +7,7 @@ const es = lang === 'es';
 const L = (a: string, b: string) => (es ? a : b);
 const updated = es ? '4 de diciembre de 2026' : 'December 4, 2026';
 ---
-<Base lang={lang} title={`${t(lang).legal} · FabriCTD`} description={L('Qué datos usa FabriCTD (spoiler: casi ninguno).', 'What data FabriCTD uses (spoiler: almost none).')} path="legal">
+<Base lang={lang} title={`${t(lang).legal} · FabriCTD`} description={L('Qué datos usa FabriCTD (spoiler: casi ninguno).', 'What data FabriCTD uses (spoiler: almost none).')} path="legal" ld={[{ '@context': 'https://schema.org', '@type': 'WebPage', name: t(lang).legal, url: 'https://fabrictd.com' + href(lang, 'legal'), inLanguage: lang, isPartOf: { '@id': 'https://fabrictd.com/#web' }, dateModified: '2026-12-04', about: L('Privacidad y datos', 'Privacy and data') }]}>
   <nav slot="top" class="crumbs"><a href={href(lang)}>FabriCTD</a><span>/</span><span>{t(lang).legal}</span></nav>
   <article class="pad legal">
     <h1>{t(lang).legal}</h1>

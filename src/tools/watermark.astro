@@ -1,0 +1,98 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+const pos = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
+---
+<div class="tool">
+  <div class="drop tall" id="wm-drop" tabindex="0" role="button"><strong>{L('Soltá una o varias fotos', 'Drop one or more photos')}</strong><span class="hint">{L('La marca se aplica igual a todas', 'The watermark is applied to all of them')}</span></div>
+  <input type="file" id="wm-file" accept="image/*,.heic,.heif" multiple hidden />
+  <input type="file" id="wm-logo-f" accept="image/*" hidden />
+  <div class="split2" id="wm-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="wm-c"></canvas></div>
+      <div class="row" id="wm-list"></div>
+      <ExportBar lang={lang} id="wm-x" formats={['jpeg', 'png', 'webp']} />
+      <button class="btn" type="button" id="wm-all" hidden>{L('Aplicar a todas y descargar (.zip)', 'Apply to all and download (.zip)')}</button>
+    </div>
+    <aside class="panel stack">
+      <div class="seg" id="wm-kind"><button type="button" data-value="text" aria-pressed="true">{L('Texto', 'Text')}</button><button type="button" data-value="logo" aria-pressed="false">Logo</button></div>
+      <div class="stack" id="wm-tw">
+        <label>{L('Texto', 'Text')}<input type="text" id="wm-t" value="© FabriCTD" /></label>
+        <div class="row nowrap"><label>{L('Color', 'Colour')}<input type="color" id="wm-col" value="#ffffff" /></label><label>{L('Peso', 'Weight')}<select id="wm-w"><option value="400">Regular</option><option value="600" selected>Semibold</option><option value="800">Bold</option></select></label></div>
+        <label class="check"><input type="checkbox" id="wm-shadow" checked />{L('Sombra para que se lea sobre cualquier fondo', 'Shadow so it reads on any background')}</label>
+      </div>
+      <div class="stack" id="wm-lw" hidden><button class="btn" type="button" id="wm-logo">{L('Elegir logo (PNG con transparencia)', 'Choose logo (transparent PNG)')}</button></div>
+      <span class="label">{L('Posición', 'Position')}</span>
+      <div class="pos" id="wm-pos">{pos.map((p) => <button type="button" data-p={p} aria-pressed={p === 'br' ? 'true' : 'false'} aria-label={p}></button>)}<button type="button" data-p="tile" class="tile" aria-pressed="false">{L('Mosaico', 'Tile')}</button></div>
+      <label><span class="label-row">{L('Tamaño', 'Size')}<b class="mono" id="wm-sv"></b></span><input type="range" id="wm-s" min="2" max="80" value="18" /></label>
+      <label><span class="label-row">{L('Opacidad', 'Opacity')}<b class="mono" id="wm-ov"></b></span><input type="range" id="wm-o" min="5" max="100" value="70" /></label>
+      <label><span class="label-row">{L('Rotación', 'Rotation')}<b class="mono" id="wm-rv"></b></span><input type="range" id="wm-r" min="-90" max="90" value="0" /></label>
+      <label><span class="label-row">{L('Margen', 'Margin')}<b class="mono" id="wm-mv"></b></span><input type="range" id="wm-m" min="0" max="15" value="3" /></label>
+    </aside>
+  </div>
+</div>
+<style>
+  .nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; }
+  .pos { display: grid; grid-template-columns: repeat(3, 34px) auto; grid-template-rows: repeat(3, 26px); gap: 4px; }
+  .pos button { border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); cursor: pointer; }
+  .pos button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); }
+  .pos .tile { grid-column: 4; grid-row: 1 / 4; margin-left: 8px; padding: 0 12px; font: inherit; font-size: 12.5px; color: var(--ink-2); }
+  .pos .tile[aria-pressed='true'] { color: var(--accent-ink); }
+</style>
+<script>
+  import { $, $$, seg, persist, download } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas, canvasBlob } from '../lib/img';
+  import { zipSync } from 'fflate';
+  let list: { f: File; c: HTMLCanvasElement }[] = [], cur = 0, logo: HTMLCanvasElement | null = null, P = 'br';
+  const kind = seg($('#wm-kind'), (v) => { $('#wm-tw').hidden = v !== 'text'; $('#wm-lw').hidden = v !== 'logo'; draw(); });
+  const n = (s: string) => +$<HTMLInputElement>(s).value;
+  persist('wm', $$<HTMLInputElement>('aside input:not([type=file]), aside select'));
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', draw));
+  $$<HTMLButtonElement>('#wm-pos button').forEach((b) => b.addEventListener('click', () => { P = b.dataset.p!; $$('#wm-pos button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); draw(); }));
+  $('#wm-logo').addEventListener('click', () => $<HTMLInputElement>('#wm-logo-f').click());
+  $('#wm-logo-f').addEventListener('change', async (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) { logo = await loadCanvas(f, 2000); draw(); } });
+
+  function mark(W: number) {
+    const size = (n('#wm-s') / 100) * W;
+    if (kind.get() === 'logo') { if (!logo) return null; const k = size / logo.width, c = newCanvas(logo.width * k, logo.height * k); c.getContext('2d')!.drawImage(logo, 0, 0, c.width, c.height); return c; }
+    const t = $<HTMLInputElement>('#wm-t').value || ' ', font = `${$<HTMLSelectElement>('#wm-w').value} 100px Geist Variable, system-ui, sans-serif`;
+    const m = newCanvas(1, 1).getContext('2d')!; m.font = font; const tw = m.measureText(t).width, fs = (size / tw) * 100;
+    const pad = fs * 0.3, c = newCanvas(size + pad * 2, fs * 1.3 + pad * 2), x = c.getContext('2d')!;
+    x.font = font.replace('100px', fs + 'px'); x.textBaseline = 'middle'; x.fillStyle = $<HTMLInputElement>('#wm-col').value;
+    if ($<HTMLInputElement>('#wm-shadow').checked) { x.shadowColor = 'rgb(0 0 0 / .55)'; x.shadowBlur = fs * 0.15; x.shadowOffsetY = fs * 0.04; }
+    x.fillText(t, pad, c.height / 2); return c;
+  }
+  function render(src: HTMLCanvasElement) {
+    const W = src.width, H = src.height, c = newCanvas(W, H), x = c.getContext('2d')!; x.drawImage(src, 0, 0);
+    const m = mark(W); if (!m) return c;
+    x.globalAlpha = n('#wm-o') / 100; const rot = (n('#wm-r') * Math.PI) / 180, mg = (n('#wm-m') / 100) * Math.min(W, H);
+    const put = (cx: number, cy: number) => { x.save(); x.translate(cx, cy); x.rotate(rot); x.drawImage(m, -m.width / 2, -m.height / 2); x.restore(); };
+    if (P === 'tile') { const sx = m.width * 1.6, sy = m.height * 2.6; for (let yy = -sy, r = 0; yy < H + sy; yy += sy, r++) for (let xx = -sx + (r % 2) * sx / 2; xx < W + sx; xx += sx) put(xx, yy); }
+    else {
+      const bw = Math.abs(m.width * Math.cos(rot)) + Math.abs(m.height * Math.sin(rot)), bh = Math.abs(m.width * Math.sin(rot)) + Math.abs(m.height * Math.cos(rot));
+      const cx = P[1] === 'l' ? mg + bw / 2 : P[1] === 'r' ? W - mg - bw / 2 : W / 2, cy = P[0] === 't' ? mg + bh / 2 : P[0] === 'b' ? H - mg - bh / 2 : H / 2;
+      put(cx, cy);
+    }
+    return c;
+  }
+  function draw() {
+    [['s', '%'], ['o', '%'], ['r', '°'], ['m', '%']].forEach(([k, u]) => ($(`#wm-${k}v`).textContent = n(`#wm-${k}`) + u));
+    if (!list[cur]) return; const out = render(list[cur].c), c = $<HTMLCanvasElement>('#wm-c'); c.width = out.width; c.height = out.height; c.getContext('2d')!.drawImage(out, 0, 0);
+  }
+  imageInput($('#wm-drop'), $<HTMLInputElement>('#wm-file'), async (fs) => {
+    for (const f of fs) list.push({ f, c: await loadCanvas(f) });
+    $('#wm-drop').hidden = true; $('#wm-work').hidden = false; $('#wm-all').hidden = list.length < 2;
+    $('#wm-list').innerHTML = ''; list.forEach((it, i) => { const b = document.createElement('button'); b.className = 'btn sm ghost'; b.textContent = it.f.name.slice(0, 18); b.onclick = () => { cur = i; draw(); }; $('#wm-list').append(b); });
+    document.fonts.ready.then(draw);
+  });
+  wireExport($('#wm-x'), () => (list[cur] ? render(list[cur].c) : null), () => baseName(list[cur]?.f) + '-wm');
+  $('#wm-all').addEventListener('click', async () => {
+    const fmt = ($('#wm-x [data-x-fmt]') as HTMLSelectElement).value as any, q = +($('#wm-x [data-x-q]') as HTMLInputElement).value, files: Record<string, Uint8Array> = {};
+    for (const it of list) files[`${baseName(it.f)}-wm.${fmt === 'jpeg' ? 'jpg' : fmt}`] = new Uint8Array(await (await canvasBlob(render(it.c), fmt, q)).arrayBuffer());
+    download(new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' }), 'fabrictd-watermark.zip');
+  });
+  draw();
+</script>

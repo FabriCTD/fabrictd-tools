@@ -4,7 +4,8 @@ export interface CodecRequest {
   op: 'decode' | 'encode';
   buf?: ArrayBuffer; type?: string; image?: ImageData;
   fmt?: Fmt; opts?: Record<string, any>;
-  resize?: { width: number; height: number; method: string };
+  resize?: { width: number; height: number; method: string; fit?: 'stretch' | 'contain' | 'cover'; bg?: string };
+  transform?: { rotate?: number; flipH?: boolean; flipV?: boolean };
 }
 export interface CodecResponse { id: number; error?: string; image?: ImageData; buf?: ArrayBuffer; width?: number; height?: number; view?: ImageData }
 export const FMT: Record<Fmt, { ext: string; mime: string; label: string }> = {

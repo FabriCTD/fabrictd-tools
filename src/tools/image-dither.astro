@@ -1,0 +1,96 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="dt-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen', 'Drop an image')}</strong><span class="hint">{L('Estética retro: 1-bit, Game Boy, CGA, periódico…', 'Retro look: 1-bit, Game Boy, CGA, newspaper…')}</span></div>
+  <input type="file" id="dt-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="dt-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="dt-c" class="px"></canvas></div>
+      <ExportBar lang={lang} id="dt-x" formats={['png', 'gif', 'webp']} />
+    </div>
+    <aside class="panel stack">
+      <label>{L('Algoritmo', 'Algorithm')}<select id="dt-a">
+        <optgroup label={L('Difusión de error', 'Error diffusion')}><option value="fs" selected>Floyd–Steinberg</option><option value="atk">Atkinson</option><option value="jjn">Jarvis–Judice–Ninke</option><option value="stucki">Stucki</option><option value="sierra">Sierra</option><option value="burkes">Burkes</option></optgroup>
+        <optgroup label={L('Ordenado', 'Ordered')}><option value="b2">Bayer 2×2</option><option value="b4">Bayer 4×4</option><option value="b8">Bayer 8×8</option><option value="noise">{L('Ruido aleatorio', 'Random noise')}</option></optgroup>
+        <optgroup label={L('Otro', 'Other')}><option value="none">{L('Sin tramado (umbral)', 'No dithering (threshold)')}</option></optgroup>
+      </select></label>
+      <label>{L('Paleta', 'Palette')}<select id="dt-p">
+        <option value="bw">{L('Blanco y negro', 'Black & white')}</option><option value="gb">Game Boy</option><option value="cga">CGA</option><option value="pico">PICO-8</option>
+        <option value="sepia">Sepia</option><option value="cmyk">CMYK</option><option value="ink">{L('Tinta azul', 'Blue ink')}</option><option value="auto8">{L('Automática · 8 colores', 'Auto · 8 colours')}</option><option value="auto16">{L('Automática · 16 colores', 'Auto · 16 colours')}</option><option value="gray4">{L('Grises · 4', 'Greys · 4')}</option>
+      </select></label>
+      <div class="sw" id="dt-sw"></div>
+      <label><span class="label-row">{L('Tamaño de píxel', 'Pixel size')}<b class="mono" id="dt-sv"></b></span><input type="range" id="dt-s" min="1" max="12" value="2" /></label>
+      <label><span class="label-row">{L('Brillo', 'Brightness')}<b class="mono" id="dt-bv"></b></span><input type="range" id="dt-b" min="-100" max="100" value="0" /></label>
+      <label><span class="label-row">{L('Contraste', 'Contrast')}<b class="mono" id="dt-kv"></b></span><input type="range" id="dt-k" min="-100" max="100" value="0" /></label>
+      <label class="check"><input type="checkbox" id="dt-serp" checked />{L('Barrido serpentina', 'Serpentine scan')}</label>
+    </aside>
+  </div>
+</div>
+<style>
+  .px { image-rendering: pixelated; }
+  .sw { display: flex; height: 22px; border-radius: 6px; overflow: hidden; } .sw :global(i) { flex: 1; }
+</style>
+<script>
+  import { $, $$, persist } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  import { quantize } from 'gifenc';
+  const PAL: Record<string, number[][]> = {
+    bw: [[0, 0, 0], [255, 255, 255]], gb: [[15, 56, 15], [48, 98, 48], [139, 172, 15], [155, 188, 15]],
+    cga: [[0, 0, 0], [85, 255, 255], [255, 85, 255], [255, 255, 255]], sepia: [[44, 30, 18], [112, 76, 45], [189, 150, 105], [244, 230, 204]],
+    pico: [[0, 0, 0], [29, 43, 83], [126, 37, 83], [0, 135, 81], [171, 82, 54], [95, 87, 79], [194, 195, 199], [255, 241, 232], [255, 0, 77], [255, 163, 0], [255, 236, 39], [0, 228, 54], [41, 173, 255], [131, 118, 156], [255, 119, 168], [255, 204, 170]],
+    cmyk: [[0, 174, 239], [236, 0, 140], [255, 242, 0], [35, 31, 32], [255, 255, 255]], ink: [[16, 32, 96], [245, 241, 230]], gray4: [[0, 0, 0], [85, 85, 85], [170, 170, 170], [255, 255, 255]],
+  };
+  const K: Record<string, [number, number, number][]> = { // [dx, dy, weight] (normalised later)
+    fs: [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]], atk: [[1, 0, 1], [2, 0, 1], [-1, 1, 1], [0, 1, 1], [1, 1, 1], [0, 2, 1]],
+    jjn: [[1, 0, 7], [2, 0, 5], [-2, 1, 3], [-1, 1, 5], [0, 1, 7], [1, 1, 5], [2, 1, 3], [-2, 2, 1], [-1, 2, 3], [0, 2, 5], [1, 2, 3], [2, 2, 1]],
+    stucki: [[1, 0, 8], [2, 0, 4], [-2, 1, 2], [-1, 1, 4], [0, 1, 8], [1, 1, 4], [2, 1, 2], [-2, 2, 1], [-1, 2, 2], [0, 2, 4], [1, 2, 2], [2, 2, 1]],
+    sierra: [[1, 0, 5], [2, 0, 3], [-2, 1, 2], [-1, 1, 4], [0, 1, 5], [1, 1, 4], [2, 1, 2], [-1, 2, 2], [0, 2, 3], [1, 2, 2]],
+    burkes: [[1, 0, 8], [2, 0, 4], [-2, 1, 2], [-1, 1, 4], [0, 1, 8], [1, 1, 4], [2, 1, 2]],
+  };
+  const DIV: Record<string, number> = { fs: 16, atk: 8, jjn: 48, stucki: 42, sierra: 32, burkes: 32 };
+  const bayer = (n: number): number[][] => { if (n === 1) return [[0]]; const m = bayer(n / 2); return Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => 4 * m[y % (n / 2)][x % (n / 2)] + [[0, 2], [3, 1]][Math.floor(y / (n / 2))][Math.floor(x / (n / 2))])); };
+  let src: HTMLCanvasElement | null = null, file: File | null = null, out: HTMLCanvasElement | null = null, timer = 0;
+  const v = (s: string) => $<HTMLInputElement>(s).value;
+  persist('dither', $$<HTMLInputElement>('aside input, aside select'));
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(run, 30); }));
+
+  function run() {
+    $('#dt-sv').textContent = v('#dt-s') + ' px'; $('#dt-bv').textContent = v('#dt-b'); $('#dt-kv').textContent = v('#dt-k');
+    if (!src) return;
+    const s = +v('#dt-s'), w = Math.max(1, Math.round(src.width / s)), h = Math.max(1, Math.round(src.height / s));
+    const sm = newCanvas(w, h), sx = sm.getContext('2d', { willReadFrequently: true })!;
+    sx.filter = `brightness(${1 + +v('#dt-b') / 100}) contrast(${1 + +v('#dt-k') / 100})`; sx.imageSmoothingQuality = 'high'; sx.drawImage(src, 0, 0, w, h);
+    const img = sx.getImageData(0, 0, w, h), d = img.data, p = v('#dt-p');
+    const pal = p.startsWith('auto') ? quantize(d, +p.slice(4), { format: 'rgb565' }) as number[][] : PAL[p];
+    $('#dt-sw').innerHTML = pal.map((c) => `<i style="background:rgb(${c[0]},${c[1]},${c[2]})"></i>`).join('');
+    const near = (r: number, g: number, b: number) => { let bi = 0, bd = 1e9; for (let i = 0; i < pal.length; i++) { const c = pal[i], q = (c[0] - r) ** 2 * .3 + (c[1] - g) ** 2 * .59 + (c[2] - b) ** 2 * .11; if (q < bd) { bd = q; bi = i; } } return pal[bi]; };
+    const a = v('#dt-a'), f = new Float32Array(d.length); for (let i = 0; i < d.length; i++) f[i] = d[i];
+    if (a.startsWith('b') && a !== 'burkes' || a === 'noise' || a === 'none') {
+      const n = a === 'b2' ? 2 : a === 'b4' ? 4 : 8, M = bayer(n), spread = 255 / Math.max(2, Math.cbrt(pal.length) * 1.6);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, t = a === 'none' ? 0 : a === 'noise' ? Math.random() - .5 : (M[y % n][x % n] + .5) / (n * n) - .5;
+        const c = near(f[i] + t * spread, f[i + 1] + t * spread, f[i + 2] + t * spread); d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+      }
+    } else {
+      const ker = K[a], div = DIV[a], serp = $<HTMLInputElement>('#dt-serp').checked;
+      for (let y = 0; y < h; y++) {
+        const rev = serp && y % 2 === 1;
+        for (let k = 0; k < w; k++) {
+          const x = rev ? w - 1 - k : k, i = (y * w + x) * 4, c = near(f[i], f[i + 1], f[i + 2]);
+          const e = [f[i] - c[0], f[i + 1] - c[1], f[i + 2] - c[2]]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+          for (const [dx, dy, wt] of ker) { const xx = x + (rev ? -dx : dx), yy = y + dy; if (xx < 0 || xx >= w || yy >= h) continue; const j = (yy * w + xx) * 4, q = wt / div; f[j] += e[0] * q; f[j + 1] += e[1] * q; f[j + 2] += e[2] * q; }
+        }
+      }
+    }
+    sx.putImageData(img, 0, 0);
+    out = newCanvas(w * s, h * s); const ox = out.getContext('2d')!; ox.imageSmoothingEnabled = false; ox.drawImage(sm, 0, 0, out.width, out.height);
+    const c = $<HTMLCanvasElement>('#dt-c'); c.width = out.width; c.height = out.height; c.getContext('2d')!.drawImage(out, 0, 0);
+  }
+  imageInput($('#dt-drop'), $<HTMLInputElement>('#dt-file'), async ([f]) => { file = f; src = await loadCanvas(f, 1600); $('#dt-drop').hidden = true; $('#dt-work').hidden = false; run(); });
+  wireExport($('#dt-x'), () => out, () => baseName(file) + '-dither');
+</script>

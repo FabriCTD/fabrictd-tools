@@ -1,0 +1,284 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const es = Astro.props.lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+const formats = [
+  ['png', 'PNG', L('Sin pérdida, con transparencia', 'Lossless, transparency')],
+  ['jpeg', 'JPG', L('Fotos, compatible con todo', 'Photos, works everywhere')],
+  ['webp', 'WebP', L('Liviano, para la web', 'Light, for the web')],
+  ['avif', 'AVIF', L('El más liviano', 'The smallest')],
+  ['jxl', 'JPEG XL', L('Calidad máxima', 'Top quality')],
+  ['gif', 'GIF', L('256 colores', '256 colours')],
+  ['ico', 'ICO', L('Íconos y favicons', 'Icons & favicons')],
+  ['bmp', 'BMP', L('Sin compresión', 'Uncompressed')],
+  ['tiff', 'TIFF', L('Impresión y archivo', 'Print & archive')],
+  ['qoi', 'QOI', L('Sin pérdida, rapidísimo', 'Lossless, very fast')],
+  ['ppm', 'PPM', L('Mapa de píxeles crudo', 'Raw pixel map')],
+];
+---
+<div class="tool cv">
+  <div class="grid-cv">
+    <div class="stack">
+      <div class="drop" id="cv-drop" tabindex="0" role="button">
+        <strong>{L('Soltá imágenes, hacé clic o pegá', 'Drop images, click or paste')}</strong>
+        <span class="hint">{L('Entrada', 'Input')}: JPG · PNG · WebP · AVIF · HEIC · JPEG XL · GIF · BMP · TIFF · ICO · SVG · QOI</span>
+      </div>
+      <input type="file" id="cv-file" accept="image/*,.heic,.heif,.jxl,.qoi,.tif,.tiff,.svg,.ico" multiple hidden />
+
+      <div class="panel list" id="cv-list-w" hidden>
+        <div class="label-row lh"><span class="label" id="cv-count"></span><button class="btn sm ghost" type="button" id="cv-clear">{L('Vaciar', 'Clear')}</button></div>
+        <ul id="cv-list"></ul>
+        <div class="row">
+          <span class="hint" id="cv-sum"></span>
+          <span class="spacer"></span>
+          <button class="btn sm" type="button" id="cv-zip" disabled>{L('Descargar .zip', 'Download .zip')}</button>
+          <button class="btn sm primary" type="button" id="cv-go">{L('Convertir', 'Convert')}</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel stack set">
+      <span class="label">{L('Convertir a', 'Convert to')}</span>
+      <div class="fmts" id="cv-fmt" role="radiogroup">
+        {formats.map(([v, n, d], i) => (
+          <label class="fmt"><input type="radio" name="cv-fmt" value={v} checked={i === 2} /><b>{n}</b><small>{d}</small></label>
+        ))}
+      </div>
+
+      <label data-f="jpeg webp avif jxl"><span class="label-row">{L('Calidad', 'Quality')}<b class="mono" id="cv-qv"></b></span><input type="range" id="cv-q" min="1" max="100" value="82" /></label>
+      <label class="check" data-f="webp avif jxl"><input type="checkbox" id="cv-ll" />{L('Sin pérdida', 'Lossless')}</label>
+      <label data-f="gif png"><span class="label-row">{L('Colores', 'Colours')}<b class="mono" id="cv-cv"></b></span><input type="range" id="cv-c" min="2" max="256" value="256" /></label>
+      <div data-f="ico" class="stack">
+        <span class="label">{L('Tamaños incluidos', 'Sizes included')}</span>
+        <div class="row sizes" id="cv-ico">
+          {[16, 24, 32, 48, 64, 128, 256].map((s) => <label class="check"><input type="checkbox" value={s} checked={[16, 32, 48, 256].includes(s)} />{s}</label>)}
+        </div>
+      </div>
+      <label data-f="jpeg ppm"><span>{L('Fondo (las transparencias se rellenan)', 'Background (fills transparency)')}</span><input type="color" id="cv-bg" value="#ffffff" /></label>
+
+      <details>
+        <summary>{L('Tamaño', 'Size')}</summary>
+        <div class="stack adv">
+          <label><span>{L('Modo', 'Mode')}</span>
+            <select id="cv-rm">
+              <option value="none">{L('Tamaño original', 'Original size')}</option>
+              <option value="pct">{L('Porcentaje', 'Percentage')}</option>
+              <option value="w">{L('Ancho fijo', 'Fixed width')}</option>
+              <option value="h">{L('Alto fijo', 'Fixed height')}</option>
+              <option value="box">{L('Ancho y alto exactos', 'Exact width and height')}</option>
+              <option value="max">{L('Lado más largo', 'Longest side')}</option>
+            </select></label>
+          <label id="cv-pctw" hidden><span class="label-row">{L('Escala', 'Scale')}<b class="mono" id="cv-pctv"></b></span><input type="range" id="cv-pct" min="5" max="400" step="5" value="50" /></label>
+          <div class="row nowrap" id="cv-whw" hidden>
+            <label id="cv-ww">{L('Ancho', 'Width')}<input type="number" id="cv-w" value="1200" min="1" /></label>
+            <label id="cv-hw">{L('Alto', 'Height')}<input type="number" id="cv-h" value="1200" min="1" /></label>
+          </div>
+          <label id="cv-fitw" hidden><span>{L('Ajuste', 'Fit')}</span>
+            <select id="cv-fit"><option value="contain">{L('Contener (agrega bordes)', 'Contain (adds bars)')}</option><option value="cover">{L('Cubrir (recorta)', 'Cover (crops)')}</option><option value="stretch">{L('Estirar', 'Stretch')}</option></select></label>
+          <label id="cv-padw" hidden><span>{L('Color de los bordes', 'Bar colour')}</span><span class="row"><input type="color" id="cv-pad" value="#ffffff" /><label class="check"><input type="checkbox" id="cv-padt" checked />{L('Transparente', 'Transparent')}</label></span></label>
+          <label class="check" id="cv-upw" hidden><input type="checkbox" id="cv-up" />{L('Permitir agrandar', 'Allow upscaling')}</label>
+          <label><span>{L('Algoritmo', 'Algorithm')}</span>
+            <select id="cv-alg"><option value="lanczos3">Lanczos3</option><option value="mitchell">Mitchell</option><option value="catrom">Catmull-Rom</option><option value="triangle">{L('Triangular', 'Triangle')}</option><option value="hqx">{L('hqx (pixel art)', 'hqx (pixel art)')}</option></select></label>
+        </div>
+      </details>
+
+      <details>
+        <summary>{L('Rotar y espejar', 'Rotate & flip')}</summary>
+        <div class="stack adv">
+          <div class="seg" id="cv-rot">
+            <button type="button" data-value="0" aria-pressed="true">0°</button>
+            <button type="button" data-value="90" aria-pressed="false">90°</button>
+            <button type="button" data-value="180" aria-pressed="false">180°</button>
+            <button type="button" data-value="270" aria-pressed="false">270°</button>
+          </div>
+          <div class="row"><label class="check"><input type="checkbox" id="cv-fh" />{L('Espejo horizontal', 'Flip horizontal')}</label><label class="check"><input type="checkbox" id="cv-fv" />{L('Espejo vertical', 'Flip vertical')}</label></div>
+        </div>
+      </details>
+      <details>
+        <summary>{L('Nombre de archivo', 'File name')}</summary>
+        <div class="stack adv">
+          <label>{L('Plantilla', 'Template')}<input type="text" id="cv-name" value="{name}" class="mono" /></label>
+          <p class="hint">{L('Variables', 'Variables')}: <code>{'{name}'}</code> <code>{'{n}'}</code> <code>{'{w}'}</code> <code>{'{h}'}</code> <code>{'{fmt}'}</code></p>
+        </div>
+      </details>
+      <p class="hint">{L('Al convertir se eliminan los metadatos (EXIF, ubicación GPS, cámara).', 'Converting strips metadata (EXIF, GPS location, camera).')}</p>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .grid-cv { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+  @media (max-width: 900px) { .grid-cv { grid-template-columns: 1fr; } }
+  .drop { min-height: 170px; display: grid; place-content: center; gap: 6px; text-align: center; }
+  .set { position: sticky; top: 76px; }
+  .fmts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .fmt { position: relative; display: grid; gap: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; background: var(--bg); transition: border-color .12s, background .12s; }
+  .fmt input { position: absolute; opacity: 0; pointer-events: none; }
+  .fmt b { font-size: 13.5px; color: var(--ink); } .fmt small { font-size: 11px; color: var(--ink-3); font-weight: 400; }
+  .fmt:hover { border-color: var(--line-2); }
+  .fmt:has(input:checked) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 8%, var(--bg)); }
+  .fmt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  details summary { cursor: pointer; font-size: 13.5px; font-weight: 500; padding: 4px 0; }
+  .adv { padding-top: 10px; }
+  .nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; min-width: 0; }
+  .sizes { gap: 6px 14px; }
+  .lh { margin-bottom: 8px; }
+  #cv-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; max-height: 520px; overflow-y: auto; }
+  #cv-list :global(li) { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 6px 8px 6px 6px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }
+  #cv-list :global(img), #cv-list :global(.ph) { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; background: var(--sunk); display: block; }
+  #cv-list :global(.n) { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cv-list :global(.m) { font: 11.5px var(--mono); color: var(--ink-3); }
+  #cv-list :global(.st) { font: 12px var(--mono); color: var(--ink-3); white-space: nowrap; }
+  #cv-list :global(.st.ok) { color: var(--ok); } #cv-list :global(.st.bad) { color: var(--bad); }
+  #cv-list :global(.act) { display: flex; gap: 2px; }
+</style>
+
+<script>
+  import { $, $$, seg, tr, toast, download, dropzone, persist, fmtBytes } from '../lib/ui';
+  import { CodecPool, FMT, type Fmt } from '../lib/codec';
+  import { sniff } from '../lib/encoders';
+  import { zipSync } from 'fflate';
+
+  type Item = { id: number; file: File; kind: string; li: HTMLLIElement; out?: Blob; w?: number; h?: number; name?: string; key?: string };
+  const items: Item[] = []; let uid = 0; let pool: CodecPool | null = null;
+  const num = (s: string) => +$<HTMLInputElement>(s).value, chk = (s: string) => $<HTMLInputElement>(s).checked;
+  const fmt = () => ($<HTMLInputElement>('input[name=cv-fmt]:checked')?.value || 'webp') as Fmt;
+  const rot = seg($('#cv-rot'), () => invalidate());
+
+  // ---------- options ----------
+  function vis() {
+    const f = fmt(), m = $<HTMLSelectElement>('#cv-rm').value, fit = $<HTMLSelectElement>('#cv-fit').value;
+    $$<HTMLElement>('.set [data-f]').forEach((el) => (el.hidden = !el.dataset.f!.split(' ').includes(f)));
+    if (f === 'png') $('[data-f="gif png"] .label-row').firstChild!.textContent = tr('Reducir a colores', 'Reduce to colours');
+    else $('[data-f="gif png"] .label-row').firstChild!.textContent = tr('Colores', 'Colours');
+    $('#cv-pctw').hidden = m !== 'pct';
+    $('#cv-whw').hidden = !['w', 'h', 'box', 'max'].includes(m);
+    $('#cv-ww').hidden = m === 'h'; $('#cv-hw').hidden = m === 'w' || m === 'max';
+    $('#cv-ww').firstChild!.textContent = m === 'max' ? tr('Píxeles', 'Pixels') : tr('Ancho', 'Width');
+    $('#cv-fitw').hidden = m !== 'box'; $('#cv-padw').hidden = m !== 'box' || fit !== 'contain';
+    $('#cv-upw').hidden = m === 'none' || m === 'box';
+    $('#cv-qv').textContent = String(num('#cv-q')); $('#cv-cv').textContent = num('#cv-c') === 256 && fmt() === 'png' ? tr('sin reducir', 'off') : String(num('#cv-c'));
+    $('#cv-pctv').textContent = num('#cv-pct') + '%';
+  }
+  function opts(f: Fmt): Record<string, any> {
+    const q = num('#cv-q'), ll = chk('#cv-ll'), bg = $<HTMLInputElement>('#cv-bg').value;
+    switch (f) {
+      case 'jpeg': return { quality: q, progressive: true, bg };
+      case 'webp': return { quality: q, lossless: ll ? 1 : 0, method: 4 };
+      case 'avif': return { quality: q, lossless: ll, speed: 6 };
+      case 'jxl': return { quality: q, lossless: ll, effort: 7 };
+      case 'png': return { level: 2, colors: num('#cv-c') < 256 ? num('#cv-c') : 0, dither: true };
+      case 'gif': return { colors: num('#cv-c') };
+      case 'ico': { const s = $$<HTMLInputElement>('#cv-ico input:checked').map((i) => +i.value); return { sizes: s.length ? s : [32] }; }
+      case 'ppm': return { bg };
+      default: return {};
+    }
+  }
+  function sizeFor(w: number, h: number) {
+    const m = $<HTMLSelectElement>('#cv-rm').value, up = chk('#cv-up'), alg = $<HTMLSelectElement>('#cv-alg').value;
+    const cap = (k: number) => (up ? k : Math.min(1, k));
+    let k = 1;
+    if (m === 'none') return undefined;
+    if (m === 'box') { const fit = $<HTMLSelectElement>('#cv-fit').value as 'contain'; return { width: num('#cv-w'), height: num('#cv-h'), method: alg, fit, bg: chk('#cv-padt') ? undefined : $<HTMLInputElement>('#cv-pad').value }; }
+    if (m === 'pct') k = num('#cv-pct') / 100;
+    if (m === 'w') k = cap(num('#cv-w') / w);
+    if (m === 'h') k = cap(num('#cv-h') / h);
+    if (m === 'max') k = cap(num('#cv-w') / Math.max(w, h));
+    return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)), method: alg };
+  }
+  const settingsKey = () => JSON.stringify([fmt(), opts(fmt()), $$<HTMLInputElement>('.set input, .set select').map((i) => (i.type === 'checkbox' ? i.checked : i.value)), rot.get()]);
+
+  const inputs = $$<HTMLInputElement>('.set input:not([type=radio]), .set select');
+  persist('convert', [...inputs, ...$$<HTMLInputElement>('.set input[type=radio]')]);
+  $$<HTMLInputElement>('.set input, .set select').forEach((el) => el.addEventListener('input', () => { vis(); invalidate(); }));
+  $$<HTMLInputElement>('.set input[type=radio]').forEach((el) => el.addEventListener('change', () => { vis(); invalidate(); }));
+  vis();
+
+  // ---------- files ----------
+  dropzone($('#cv-drop'), $<HTMLInputElement>('#cv-file'), add);
+  window.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) add(f); });
+  $('#cv-clear').addEventListener('click', () => { items.splice(0); $('#cv-list').innerHTML = ''; $('#cv-list-w').hidden = true; });
+
+  async function add(files: File[]) {
+    for (const file of files) {
+      const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+      const kind = sniff(head) || (/\.svg$/i.test(file.name) ? 'svg' : /\.hei[cf]$/i.test(file.name) ? 'heic' : '');
+      if (!kind && !file.type.startsWith('image/')) { toast(tr(`No reconozco ${file.name}`, `Unknown file: ${file.name}`)); continue; }
+      const li = document.createElement('li');
+      const it: Item = { id: ++uid, file, kind: kind || file.type.split('/')[1], li };
+      const url = URL.createObjectURL(file);
+      li.innerHTML = `<img alt=""><div style="min-width:0"><div class="n"></div><div class="m">${(it.kind || '?').toUpperCase()} · ${fmtBytes(file.size)}</div></div><span class="st"></span><span class="act"><button class="btn sm ghost dl" type="button" hidden>${tr('Descargar', 'Download')}</button><button class="btn sm ghost rm" type="button" aria-label="${tr('Quitar', 'Remove')}">×</button></span>`;
+      const img = li.querySelector('img')!; img.src = url; img.onerror = () => img.replaceWith(Object.assign(document.createElement('span'), { className: 'ph' }));
+      li.querySelector('.n')!.textContent = file.name;
+      li.querySelector('.rm')!.addEventListener('click', () => { items.splice(items.indexOf(it), 1); li.remove(); summary(); });
+      li.querySelector('.dl')!.addEventListener('click', () => it.out && download(it.out, it.name!));
+      items.push(it); $('#cv-list').append(li);
+    }
+    $('#cv-list-w').hidden = !items.length; summary();
+  }
+
+  function invalidate() { items.forEach((it) => { if (it.out) { it.out = undefined; status(it, ''); it.li.querySelector<HTMLElement>('.dl')!.hidden = true; } }); summary(); }
+  function status(it: Item, txt: string, cls = '') { const s = it.li.querySelector('.st')!; s.textContent = txt; s.className = 'st ' + cls; }
+  function summary() {
+    $('#cv-count').textContent = `${items.length} ${tr(items.length === 1 ? 'archivo' : 'archivos', items.length === 1 ? 'file' : 'files')}`;
+    const done = items.filter((i) => i.out);
+    $('#cv-sum').textContent = done.length ? `${fmtBytes(done.reduce((a, i) => a + i.file.size, 0))} → ${fmtBytes(done.reduce((a, i) => a + i.out!.size, 0))}` : '';
+    $<HTMLButtonElement>('#cv-zip').disabled = done.length < 1;
+  }
+
+  // SVG must be rasterised on the main thread (workers have no SVG renderer).
+  async function svgToImage(file: File): Promise<ImageData> {
+    const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode();
+    let w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+    const s = sizeFor(w, h); if (s && s.fit === undefined) { w = s.width; h = s.height; } // render crisp at the target size
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d')!; x.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+    return x.getImageData(0, 0, w, h);
+  }
+
+  function fileName(it: Item, n: number, w: number, h: number, f: Fmt) {
+    const base = it.file.name.replace(/\.[^.]+$/, '');
+    const t = ($<HTMLInputElement>('#cv-name').value || '{name}').replace(/\{name\}/g, base).replace(/\{n\}/g, String(n)).replace(/\{w\}/g, String(w)).replace(/\{h\}/g, String(h)).replace(/\{fmt\}/g, FMT[f].ext);
+    return t.replace(/[\\/:*?"<>|]/g, '_') + '.' + FMT[f].ext;
+  }
+
+  async function convert(it: Item, n: number) {
+    const f = fmt(), key = settingsKey(); if (it.out && it.key === key) return;
+    status(it, tr('convirtiendo…', 'converting…'));
+    try {
+      pool ??= new CodecPool();
+      let image: ImageData | undefined, buf: ArrayBuffer | undefined;
+      if (it.kind === 'svg') image = await svgToImage(it.file); else buf = await it.file.arrayBuffer();
+      // Need the source size to compute resizing: decode first when a size mode is active.
+      if ($<HTMLSelectElement>('#cv-rm').value !== 'none' && !image) { image = (await pool.run({ op: 'decode', buf, type: it.file.type })).image; buf = undefined; }
+      let resize = image ? sizeFor(image.width, image.height) : undefined;
+      if (it.kind === 'svg' && resize && !resize.fit) resize = undefined; // already rendered at size
+      const transform = { rotate: +rot.get(), flipH: chk('#cv-fh'), flipV: chk('#cv-fv') };
+      const r = await pool.run({ op: 'encode', buf, image, type: it.file.type, fmt: f, opts: opts(f), resize, transform }, image ? [image.data.buffer] : buf ? [buf] : []);
+      it.out = new Blob([r.buf!], { type: FMT[f].mime }); it.w = r.width; it.h = r.height; it.key = key; it.name = fileName(it, n, r.width!, r.height!, f);
+      const d = it.out.size / it.file.size;
+      status(it, `${r.width}×${r.height} · ${fmtBytes(it.out.size)} ${d <= 1 ? '−' + Math.round((1 - d) * 100) : '+' + Math.round((d - 1) * 100)}%`, 'ok');
+      it.li.querySelector<HTMLElement>('.dl')!.hidden = false;
+    } catch (e) {
+      status(it, it.kind === 'heic' && /unsupported/.test(String(e)) ? tr('HEIC no soportado', 'HEIC unsupported') : tr('error', 'error'), 'bad');
+      console.error(e);
+    }
+    summary();
+  }
+
+  $('#cv-go').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('#cv-go'); b.disabled = true;
+    await Promise.all(items.map((it, i) => convert(it, i + 1)));
+    b.disabled = false;
+    const done = items.filter((i) => i.out);
+    if (done.length === 1 && items.length === 1) download(done[0].out!, done[0].name!);
+  });
+  $('#cv-zip').addEventListener('click', async () => {
+    const done = items.filter((i) => i.out); if (!done.length) return;
+    if (done.length === 1) return download(done[0].out!, done[0].name!);
+    const files: Record<string, [Uint8Array, { level: 0 }]> = {}, used = new Set<string>();
+    for (const it of done) { let n = it.name!, k = 1; while (used.has(n)) n = it.name!.replace(/(\.\w+)$/, `-${k++}$1`); used.add(n); files[n] = [new Uint8Array(await it.out!.arrayBuffer()), { level: 0 }]; }
+    download(new Blob([zipSync(files)], { type: 'application/zip' }), `fabrictd-${FMT[fmt()].ext}.zip`);
+  });
+</script>

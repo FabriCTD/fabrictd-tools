@@ -1,0 +1,98 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="split2">
+    <div class="stack">
+      <div class="seg" id="fv-src"><button type="button" data-value="img" aria-pressed="true">{L('Imagen', 'Image')}</button><button type="button" data-value="text" aria-pressed="false">{L('Texto o emoji', 'Text or emoji')}</button></div>
+      <div class="drop" id="fv-drop" tabindex="0" role="button" style="min-height:120px;display:grid;place-content:center;text-align:center"><strong>{L('Soltá tu logo (ideal: cuadrado, SVG o PNG de 512 px)', 'Drop your logo (ideally square, SVG or 512 px PNG)')}</strong></div>
+      <input type="file" id="fv-file" accept="image/*,.svg" hidden />
+      <div class="row" id="fv-tw" hidden>
+        <label style="flex:1">{L('Texto', 'Text')}<input type="text" id="fv-t" value="F" maxlength="4" /></label>
+        <label>{L('Letra', 'Text colour')}<input type="color" id="fv-tc" value="#ffffff" /></label>
+        <label>{L('Peso', 'Weight')}<select id="fv-tw8" style="width:120px"><option value="500">Medium</option><option value="700" selected>Bold</option><option value="900">Black</option></select></label>
+      </div>
+      <div class="panel">
+        <h3 class="h">{L('Vista previa', 'Preview')}</h3>
+        <div class="prev" id="fv-prev"></div>
+        <div class="tab-mock"><span class="tab"><canvas id="fv-tab" width="32" height="32"></canvas>FabriCTD</span><span class="tab dim">{L('Otra pestaña', 'Another tab')}</span></div>
+      </div>
+      <div class="panel stack">
+        <div class="label-row"><h3 class="h" style="margin:0">{L('Código para tu <head>', 'Code for your <head>')}</h3><button class="btn sm" type="button" data-copy="#fv-code">{L('Copiar', 'Copy')}</button></div>
+        <pre class="out mono" id="fv-code"></pre>
+      </div>
+    </div>
+    <aside class="panel stack">
+      <label>{L('Fondo', 'Background')}<span class="row"><input type="color" id="fv-bg" value="#e2531b" /><label class="check"><input type="checkbox" id="fv-bgt" />{L('Transparente', 'Transparent')}</label></span></label>
+      <label><span class="label-row">{L('Redondeo', 'Rounding')}<b class="mono" id="fv-rv"></b></span><input type="range" id="fv-r" min="0" max="50" value="22" /></label>
+      <label><span class="label-row">{L('Margen interno', 'Padding')}<b class="mono" id="fv-pv"></b></span><input type="range" id="fv-p" min="0" max="35" value="12" /></label>
+      <label>{L('Nombre de la app', 'App name')}<input type="text" id="fv-name" value="Mi sitio" /></label>
+      <label>{L('Color del tema', 'Theme colour')}<input type="color" id="fv-theme" value="#0c0c0d" /></label>
+      <button class="btn primary" type="button" id="fv-dl">{L('Descargar paquete (.zip)', 'Download pack (.zip)')}</button>
+      <p class="hint">{L('Incluye favicon.ico (16/32/48), PNGs de 16 a 512, apple-touch-icon, iconos maskable para Android y site.webmanifest.', 'Includes favicon.ico (16/32/48), PNGs 16–512, apple-touch-icon, maskable Android icons and site.webmanifest.')}</p>
+    </aside>
+  </div>
+</div>
+<style>
+  .prev { display: flex; align-items: end; gap: 18px; flex-wrap: wrap; }
+  .prev :global(figure) { margin: 0; display: grid; gap: 4px; justify-items: center; font: 11px var(--mono); color: var(--ink-3); }
+  .prev :global(canvas) { image-rendering: auto; }
+  .tab-mock { margin-top: 16px; display: flex; gap: 2px; padding: 6px 6px 0; background: var(--sunk); border-radius: 8px 8px 0 0; }
+  .tab { display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 12.5px; background: var(--surface); border-radius: 8px 8px 0 0; }
+  .tab canvas { width: 16px; height: 16px; } .tab.dim { background: transparent; color: var(--ink-3); }
+  .out { white-space: pre-wrap; font-size: 12px; }
+</style>
+<script>
+  import { $, $$, seg, persist, wireCopy, download } from '../lib/ui';
+  import { loadCanvas, imageInput, newCanvas, canvasBlob } from '../lib/img';
+  import { encodeIco } from '../lib/encoders';
+  import { zipSync, strToU8 } from 'fflate';
+  let logo: HTMLCanvasElement | null = null;
+  const mode = seg($('#fv-src'), (v) => { $('#fv-drop').hidden = v !== 'img'; $('#fv-tw').hidden = v !== 'text'; draw(); });
+  const n = (s: string) => +$<HTMLInputElement>(s).value, v = (s: string) => $<HTMLInputElement>(s).value;
+  persist('favicon', $$<HTMLInputElement>('input:not([type=file]), select'));
+  $$('input:not([type=file]), select').forEach((i) => i.addEventListener('input', draw));
+  wireCopy();
+
+  function icon(S: number, maskable = false) {
+    const c = newCanvas(S, S), x = c.getContext('2d')!, r = maskable ? 0 : (n('#fv-r') / 100) * S;
+    if (!$<HTMLInputElement>('#fv-bgt').checked || maskable) { x.fillStyle = v('#fv-bg'); x.beginPath(); x.roundRect(0, 0, S, S, r); x.fill(); }
+    const pad = ((maskable ? Math.max(n('#fv-p'), 20) : n('#fv-p')) / 100) * S, inner = S - pad * 2;
+    if (mode.get() === 'text') {
+      const t = v('#fv-t') || 'F'; x.fillStyle = v('#fv-tc'); x.textAlign = 'center'; x.textBaseline = 'middle';
+      let fs = inner; x.font = `${v('#fv-tw8')} ${fs}px Geist Variable, system-ui, sans-serif`;
+      const m = x.measureText(t); fs *= Math.min(1, inner / m.width); x.font = `${v('#fv-tw8')} ${fs}px Geist Variable, system-ui, "Segoe UI Emoji", sans-serif`;
+      x.textBaseline = 'alphabetic'; const mm = x.measureText(t);
+      x.fillText(t, S / 2, S / 2 + (mm.actualBoundingBoxAscent - mm.actualBoundingBoxDescent) / 2);
+    } else if (logo) {
+      const k = Math.min(inner / logo.width, inner / logo.height), w = logo.width * k, h = logo.height * k;
+      x.save(); x.beginPath(); x.roundRect(0, 0, S, S, r); x.clip(); x.imageSmoothingQuality = 'high'; x.drawImage(logo, (S - w) / 2, (S - h) / 2, w, h); x.restore();
+    }
+    return c;
+  }
+  function draw() {
+    $('#fv-rv').textContent = n('#fv-r') + '%'; $('#fv-pv').textContent = n('#fv-p') + '%';
+    const prev = $('#fv-prev'); prev.innerHTML = '';
+    for (const s of [16, 32, 48, 96, 180]) { const f = document.createElement('figure'), c = icon(s * 2); c.style.width = c.style.height = s + 'px'; f.append(c, s + 'px'); prev.append(f); }
+    const tab = $<HTMLCanvasElement>('#fv-tab'), t = tab.getContext('2d')!; t.clearRect(0, 0, 32, 32); t.drawImage(icon(32), 0, 0);
+    $('#fv-code').textContent = `<link rel="icon" href="/favicon.ico" sizes="32x32">\n<link rel="icon" href="/icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n<link rel="manifest" href="/site.webmanifest">\n<meta name="theme-color" content="${v('#fv-theme')}">`.replace('\n<link rel="icon" href="/icon.svg" type="image/svg+xml">', '');
+  }
+  imageInput($('#fv-drop'), $<HTMLInputElement>('#fv-file'), async ([f]) => { logo = await loadCanvas(f, 1024); draw(); });
+  $('#fv-dl').addEventListener('click', async () => {
+    const png = async (c: HTMLCanvasElement) => new Uint8Array(await (await canvasBlob(c, 'png')).arrayBuffer());
+    const files: Record<string, Uint8Array> = {};
+    const big = icon(256), img = big.getContext('2d')!.getImageData(0, 0, 256, 256);
+    files['favicon.ico'] = new Uint8Array(await encodeIco(img, [16, 32, 48]));
+    for (const s of [16, 32, 48, 96, 192, 512]) files[`favicon-${s}x${s}.png`] = await png(icon(s));
+    files['apple-touch-icon.png'] = await png(icon(180, true));
+    files['android-chrome-192x192.png'] = await png(icon(192)); files['android-chrome-512x512.png'] = await png(icon(512));
+    files['maskable-512x512.png'] = await png(icon(512, true));
+    files['site.webmanifest'] = strToU8(JSON.stringify({ name: v('#fv-name'), short_name: v('#fv-name'), icons: [{ src: '/android-chrome-192x192.png', sizes: '192x192', type: 'image/png' }, { src: '/android-chrome-512x512.png', sizes: '512x512', type: 'image/png' }, { src: '/maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }], theme_color: v('#fv-theme'), background_color: v('#fv-theme'), display: 'standalone' }, null, 2));
+    files['head.html'] = strToU8($('#fv-code').textContent!);
+    download(new Blob([zipSync(files)], { type: 'application/zip' }), 'favicons.zip');
+  });
+  document.fonts.ready.then(draw); draw();
+</script>

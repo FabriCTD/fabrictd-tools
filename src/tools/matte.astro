@@ -1,0 +1,79 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="mt-drop" tabindex="0" role="button"><strong>{L('Soltá una o varias imágenes', 'Drop one or more images')}</strong><span class="hint">{L('Les ponemos un fondo para que entren enteras en un cuadrado (o el formato que elijas)', 'We add a background so they fit whole in a square (or any ratio)')}</span></div>
+  <input type="file" id="mt-file" accept="image/*,.heic,.heif" multiple hidden />
+  <div class="split2" id="mt-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="mt-c"></canvas></div>
+      <div class="row" id="mt-thumbs"></div>
+      <ExportBar lang={lang} id="mt-x" formats={['jpeg', 'png', 'webp']} />
+      <button class="btn" type="button" id="mt-all" hidden>{L('Descargar todas (.zip)', 'Download all (.zip)')}</button>
+    </div>
+    <aside class="panel stack">
+      <span class="label">{L('Formato', 'Ratio')}</span>
+      <div class="seg" id="mt-ratio"><button type="button" data-value="1" aria-pressed="true">1:1</button><button type="button" data-value="0.8" aria-pressed="false">4:5</button><button type="button" data-value="0.5625" aria-pressed="false">9:16</button><button type="button" data-value="1.7778" aria-pressed="false">16:9</button><button type="button" data-value="1.5" aria-pressed="false">3:2</button></div>
+      <label><span class="label-row">{L('Lado más largo', 'Longest side')}<b class="mono" id="mt-sv"></b></span><input type="range" id="mt-s" min="400" max="4000" step="40" value="1080" /></label>
+      <span class="label">{L('Fondo', 'Background')}</span>
+      <div class="seg" id="mt-bg"><button type="button" data-value="color" aria-pressed="true">{L('Color', 'Colour')}</button><button type="button" data-value="blur" aria-pressed="false">{L('Desenfoque', 'Blur')}</button><button type="button" data-value="grad" aria-pressed="false">{L('Degradado', 'Gradient')}</button><button type="button" data-value="none" aria-pressed="false">{L('Transparente', 'Clear')}</button></div>
+      <div class="row" id="mt-cols"><input type="color" id="mt-c1" value="#ffffff" /><input type="color" id="mt-c2" value="#e2531b" /><button class="btn sm ghost" type="button" id="mt-auto">{L('Color de la imagen', 'From image')}</button></div>
+      <label id="mt-blw"><span class="label-row">{L('Desenfoque', 'Blur')}<b class="mono" id="mt-blv"></b></span><input type="range" id="mt-bl" min="5" max="120" value="50" /></label>
+      <label><span class="label-row">{L('Margen', 'Padding')}<b class="mono" id="mt-pv"></b></span><input type="range" id="mt-p" min="0" max="30" value="6" /></label>
+      <label><span class="label-row">{L('Esquinas', 'Corners')}<b class="mono" id="mt-rv"></b></span><input type="range" id="mt-r" min="0" max="20" value="0" /></label>
+      <label class="check"><input type="checkbox" id="mt-sh" />{L('Sombra', 'Shadow')}</label>
+    </aside>
+  </div>
+</div>
+<script>
+  import { $, $$, seg, persist, download } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas, canvasBlob } from '../lib/img';
+  import { zipSync } from 'fflate';
+  type It = { f: File; c: HTMLCanvasElement };
+  let list: It[] = [], cur = 0;
+  const ratio = seg($('#mt-ratio'), () => draw()), bg = seg($('#mt-bg'), () => draw());
+  const n = (s: string) => +$<HTMLInputElement>(s).value;
+  persist('matte', $$<HTMLInputElement>('aside input'));
+  $$('aside input').forEach((i) => i.addEventListener('input', () => draw()));
+
+  function avg(c: HTMLCanvasElement) { const t = newCanvas(1, 1), x = t.getContext('2d')!; x.drawImage(c, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return '#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''); }
+  $('#mt-auto').addEventListener('click', () => { if (list[cur]) { $<HTMLInputElement>('#mt-c1').value = avg(list[cur].c); draw(); } });
+
+  function render(src: HTMLCanvasElement) {
+    const r = +ratio.get(), S = n('#mt-s'), W = r >= 1 ? S : Math.round(S * r), H = r >= 1 ? Math.round(S / r) : S;
+    const c = newCanvas(W, H), x = c.getContext('2d')!, mode = bg.get();
+    if (mode === 'color') { x.fillStyle = $<HTMLInputElement>('#mt-c1').value; x.fillRect(0, 0, W, H); }
+    if (mode === 'grad') { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, $<HTMLInputElement>('#mt-c1').value); g.addColorStop(1, $<HTMLInputElement>('#mt-c2').value); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    if (mode === 'blur') { const k = Math.max(W / src.width, H / src.height) * 1.15; x.filter = `blur(${(n('#mt-bl') * S) / 1080}px) brightness(.9)`; x.drawImage(src, (W - src.width * k) / 2, (H - src.height * k) / 2, src.width * k, src.height * k); x.filter = 'none'; }
+    const pad = (n('#mt-p') / 100) * Math.min(W, H), k = Math.min((W - 2 * pad) / src.width, (H - 2 * pad) / src.height);
+    const w = src.width * k, h = src.height * k, ox = (W - w) / 2, oy = (H - h) / 2, rad = (n('#mt-r') / 100) * Math.min(w, h);
+    x.save();
+    if ($<HTMLInputElement>('#mt-sh').checked) { x.shadowColor = 'rgb(0 0 0 / .35)'; x.shadowBlur = S * 0.04; x.shadowOffsetY = S * 0.012; }
+    x.beginPath(); x.roundRect(ox, oy, w, h, rad); x.fillStyle = '#000'; if (x.shadowBlur) x.fill(); x.clip();
+    x.shadowColor = 'transparent'; x.imageSmoothingQuality = 'high'; x.drawImage(src, ox, oy, w, h); x.restore();
+    return c;
+  }
+  function draw() {
+    $('#mt-sv').textContent = n('#mt-s') + ' px'; $('#mt-pv').textContent = n('#mt-p') + '%'; $('#mt-rv').textContent = n('#mt-r') + '%'; $('#mt-blv').textContent = String(n('#mt-bl'));
+    const m = bg.get(); $('#mt-cols').hidden = m === 'blur' || m === 'none'; $<HTMLElement>('#mt-c2').hidden = m !== 'grad'; $('#mt-blw').hidden = m !== 'blur';
+    if (!list[cur]) return; const out = render(list[cur].c), c = $<HTMLCanvasElement>('#mt-c');
+    c.width = out.width; c.height = out.height; c.getContext('2d')!.drawImage(out, 0, 0);
+  }
+  imageInput($('#mt-drop'), $<HTMLInputElement>('#mt-file'), async (fs) => {
+    for (const f of fs) list.push({ f, c: await loadCanvas(f, 4000) });
+    $('#mt-drop').hidden = true; $('#mt-work').hidden = false; $('#mt-all').hidden = list.length < 2;
+    $('#mt-thumbs').innerHTML = ''; list.forEach((it, i) => { const b = document.createElement('button'); b.className = 'btn sm ghost'; b.textContent = it.f.name.slice(0, 18); b.onclick = () => { cur = i; draw(); }; $('#mt-thumbs').append(b); });
+    draw();
+  });
+  wireExport($('#mt-x'), () => (list[cur] ? render(list[cur].c) : null), () => baseName(list[cur]?.f) + '-matte');
+  $('#mt-all').addEventListener('click', async () => {
+    const fmt = ($('#mt-x [data-x-fmt]') as HTMLSelectElement).value as any, q = +($('#mt-x [data-x-q]') as HTMLInputElement).value, files: Record<string, Uint8Array> = {};
+    for (const it of list) files[`${baseName(it.f)}-matte.${fmt === 'jpeg' ? 'jpg' : fmt}`] = new Uint8Array(await (await canvasBlob(render(it.c), fmt, q)).arrayBuffer());
+    download(new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' }), 'fabrictd-matte.zip');
+  });
+  draw();
+</script>

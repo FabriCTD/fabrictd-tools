@@ -1,0 +1,18 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang; id: string; formats?: string[]; copy?: boolean; label?: string }
+const { lang, id, formats = ['png', 'jpeg', 'webp', 'avif'], copy = true, label } = Astro.props;
+const es = lang === 'es';
+const names: Record<string, string> = { png: 'PNG', jpeg: 'JPG', webp: 'WebP', avif: 'AVIF', jxl: 'JPEG XL', gif: 'GIF', bmp: 'BMP', tiff: 'TIFF' };
+---
+<div class="xbar" id={id}>
+  <label class="xf">{es ? 'Formato' : 'Format'}<select data-x-fmt>{formats.map((f) => <option value={f}>{names[f]}</option>)}</select></label>
+  <label class="xq" data-x-qw><span class="label-row">{es ? 'Calidad' : 'Quality'}<b class="mono" data-x-qv></b></span><input type="range" data-x-q min="1" max="100" value="90" /></label>
+  <span class="spacer"></span>
+  {copy && <button class="btn" type="button" data-x-copy>{es ? 'Copiar' : 'Copy'}</button>}
+  <button class="btn primary" type="button" data-x-dl>{label ?? (es ? 'Descargar' : 'Download')}</button>
+</div>
+<style>
+  .xbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .xf { width: 130px; } .xq { width: 180px; }
+</style>

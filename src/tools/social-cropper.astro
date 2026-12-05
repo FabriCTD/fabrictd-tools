@@ -1,0 +1,113 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const es = lang === 'es';
+const L = (a: string, b: string) => (es ? a : b);
+// [network, label es, label en, w, h, overlay]
+const P: [string, string, string, number, number, string][] = [
+  ['Instagram', 'Post cuadrado', 'Square post', 1080, 1080, ''],
+  ['Instagram', 'Post vertical', 'Portrait post', 1080, 1350, ''],
+  ['Instagram', 'Historia / Reel', 'Story / Reel', 1080, 1920, 'story'],
+  ['Instagram', 'Foto de perfil', 'Profile photo', 320, 320, 'circle'],
+  ['TikTok', 'Video / foto', 'Video / photo', 1080, 1920, 'tiktok'],
+  ['TikTok', 'Foto de perfil', 'Profile photo', 200, 200, 'circle'],
+  ['X', 'Post', 'Post', 1600, 900, ''],
+  ['X', 'Encabezado', 'Header', 1500, 500, 'xheader'],
+  ['X', 'Foto de perfil', 'Profile photo', 400, 400, 'circle'],
+  ['YouTube', 'Miniatura', 'Thumbnail', 1280, 720, 'ytthumb'],
+  ['YouTube', 'Banner del canal', 'Channel banner', 2560, 1440, 'ytbanner'],
+  ['YouTube', 'Shorts', 'Shorts', 1080, 1920, 'story'],
+  ['LinkedIn', 'Post', 'Post', 1200, 627, ''],
+  ['LinkedIn', 'Banner', 'Banner', 1584, 396, 'liheader'],
+  ['Facebook', 'Post', 'Post', 1200, 630, ''],
+  ['Facebook', 'Portada', 'Cover', 1640, 624, 'fbcover'],
+  ['Pinterest', 'Pin', 'Pin', 1000, 1500, ''],
+  ['Twitch', 'Banner', 'Banner', 1200, 480, ''],
+  ['WhatsApp', 'Foto de perfil', 'Profile photo', 640, 640, 'circle'],
+  ['Discord', 'Banner de perfil', 'Profile banner', 960, 540, ''],
+  ['Web', 'Open Graph', 'Open Graph', 1200, 630, ''],
+];
+const nets = [...new Set(P.map((p) => p[0]))];
+---
+<div class="tool">
+  <div class="drop tall" id="sc-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen, hacé clic o pegá', 'Drop an image, click or paste')}</strong><span class="hint">{L('Después arrastrá y hacé zoom para encuadrar', 'Then drag and zoom to frame it')}</span></div>
+  <input type="file" id="sc-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="sc-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker" id="sc-host"></div>
+      <div class="row">
+        <label style="flex:1"><span class="label-row">Zoom<b class="mono" id="sc-zv">100%</b></span><input type="range" id="sc-z" min="100" max="500" value="100" /></label>
+        <button class="btn sm ghost" type="button" id="sc-rot">⟳ 90°</button>
+        <label class="check"><input type="checkbox" id="sc-grid" checked />{L('Guías', 'Guides')}</label>
+        <label class="check"><input type="checkbox" id="sc-safe" checked />{L('Zonas seguras', 'Safe zones')}</label>
+      </div>
+      <ExportBar lang={lang} id="sc-x" formats={['jpeg', 'png', 'webp']} />
+    </div>
+    <aside class="panel stack">
+      <label>{L('Red', 'Network')}<select id="sc-net">{nets.map((n) => <option>{n}</option>)}</select></label>
+      <div class="chips2" id="sc-presets">
+        {P.map(([n, a, b, w, h, o], i) => <button type="button" data-net={n} data-w={w} data-h={h} data-o={o} aria-pressed={i === 0 ? 'true' : 'false'}>{es ? a : b}<small>{w}×{h}</small></button>)}
+      </div>
+      <details><summary>{L('Tamaño personalizado', 'Custom size')}</summary>
+        <div class="row nowrap" style="padding-top:10px"><label>{L('Ancho', 'Width')}<input type="number" id="sc-w" value="1080" min="16" /></label><label>{L('Alto', 'Height')}<input type="number" id="sc-h" value="1080" min="16" /></label></div>
+      </details>
+      <label>{L('Relleno si sobra espacio', 'Fill for empty space')}<span class="row"><input type="color" id="sc-bg" value="#000000" /><label class="check"><input type="checkbox" id="sc-fit" />{L('Encajar entera', 'Fit whole image')}</label></span></label>
+      <p class="hint" id="sc-info"></p>
+    </aside>
+  </div>
+</div>
+<style>
+  .nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; }
+  details summary { cursor: pointer; font-size: 13.5px; font-weight: 500; }
+</style>
+<script>
+  import { $, $$, tr } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName } from '../lib/img';
+  import { Framer } from '../lib/framer';
+  let file: File | null = null, W = 1080, H = 1080, ov = '';
+  const shade = (x: CanvasRenderingContext2D, ...r: number[][]) => { x.fillStyle = 'rgb(0 0 0 / .45)'; r.forEach(([a, b, c, d]) => x.fillRect(a, b, c, d)); };
+  const fr = new Framer($('#sc-host'), {
+    aspect: 1, onChange: () => ($('#sc-zv').textContent = Math.round(fr.zoom * 100) + '%'),
+    overlay: (x, w, h) => {
+      const k = w / W;
+      if ($<HTMLInputElement>('#sc-safe').checked) {
+        x.save();
+        if (ov === 'circle') { x.fillStyle = 'rgb(0 0 0 / .5)'; x.beginPath(); x.rect(0, 0, w, h); x.arc(w / 2, h / 2, w / 2, 0, Math.PI * 2, true); x.fill('evenodd'); }
+        if (ov === 'story') shade(x, [0, 0, w, 250 * k], [0, h - 340 * k, w, 340 * k]);
+        if (ov === 'tiktok') shade(x, [0, 0, w, 130 * k], [0, h - 480 * k, w, 480 * k], [w - 140 * k, 130 * k, 140 * k, h - 610 * k]);
+        if (ov === 'ytbanner') { const sw = 1546 * k, sh = 423 * k; shade(x, [0, 0, w, (h - sh) / 2], [0, (h + sh) / 2, w, (h - sh) / 2], [0, (h - sh) / 2, (w - sw) / 2, sh], [(w + sw) / 2, (h - sh) / 2, (w - sw) / 2, sh]); }
+        if (ov === 'ytthumb') shade(x, [w - 170 * k, h - 60 * k, 150 * k, 44 * k]);
+        if (ov === 'xheader') { x.fillStyle = 'rgb(0 0 0 / .5)'; x.beginPath(); x.arc(150 * k, h - 30 * k, 110 * k, 0, 7); x.fill(); }
+        if (ov === 'liheader') { x.fillStyle = 'rgb(0 0 0 / .5)'; x.beginPath(); x.arc(250 * k, h + 30 * k, 170 * k, 0, 7); x.fill(); }
+        if (ov === 'fbcover') { x.fillStyle = 'rgb(0 0 0 / .5)'; x.beginPath(); x.arc(180 * k, h - 20 * k, 140 * k, 0, 7); x.fill(); }
+        x.restore();
+      }
+      if ($<HTMLInputElement>('#sc-grid').checked) {
+        x.strokeStyle = 'rgb(255 255 255 / .55)'; x.lineWidth = Math.max(1, w / 900);
+        x.beginPath(); for (const t of [1 / 3, 2 / 3]) { x.moveTo(w * t, 0); x.lineTo(w * t, h); x.moveTo(0, h * t); x.lineTo(w, h * t); } x.stroke();
+      }
+    },
+  });
+  const apply = () => { fr.setAspect(W / H); $('#sc-w').setAttribute('value', String(W)); $<HTMLInputElement>('#sc-w').value = String(W); $<HTMLInputElement>('#sc-h').value = String(H); $('#sc-info').textContent = `${tr('Salida', 'Output')}: ${W} × ${H} px`; };
+  const net = $<HTMLSelectElement>('#sc-net');
+  const filter = () => { const btns = $$<HTMLButtonElement>('#sc-presets button'); btns.forEach((b) => (b.hidden = b.dataset.net !== net.value)); btns.find((b) => !b.hidden)?.click(); };
+  net.addEventListener('change', filter);
+  $$<HTMLButtonElement>('#sc-presets button').forEach((b) => b.addEventListener('click', () => {
+    $$('#sc-presets button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    W = +b.dataset.w!; H = +b.dataset.h!; ov = b.dataset.o!; apply();
+  }));
+  ['#sc-w', '#sc-h'].forEach((s) => $(s).addEventListener('input', () => { W = Math.max(16, +$<HTMLInputElement>('#sc-w').value || 16); H = Math.max(16, +$<HTMLInputElement>('#sc-h').value || 16); ov = ''; $$('#sc-presets button').forEach((x) => x.setAttribute('aria-pressed', 'false')); apply(); }));
+  $('#sc-z').addEventListener('input', () => fr.setZoom(+$<HTMLInputElement>('#sc-z').value / 100));
+  $('#sc-rot').addEventListener('click', () => { fr.rot = (fr.rot + 90) % 360; fr.setZoom(1); });
+  ['#sc-grid', '#sc-safe'].forEach((s) => $(s).addEventListener('input', () => fr.draw()));
+  const bgUpd = () => { fr.o.fit = $<HTMLInputElement>('#sc-fit').checked ? 'contain' : 'cover'; fr.o.bg = $<HTMLInputElement>('#sc-bg').value; $<HTMLInputElement>('#sc-z').min = fr.o.fit === 'contain' ? '20' : '100'; fr.setZoom(fr.zoom); };
+  ['#sc-fit', '#sc-bg'].forEach((s) => $(s).addEventListener('input', bgUpd));
+  imageInput($('#sc-drop'), $<HTMLInputElement>('#sc-file'), async ([f]) => {
+    file = f; const c = await loadCanvas(f);
+    $('#sc-drop').hidden = true; $('#sc-work').hidden = false; fr.set(c, c.width, c.height); filter(); bgUpd();
+  });
+  $('#sc-drop').hidden = false;
+  wireExport($('#sc-x'), () => (fr.img ? fr.render(W, H) : null), () => `${baseName(file)}-${W}x${H}`);
+</script>

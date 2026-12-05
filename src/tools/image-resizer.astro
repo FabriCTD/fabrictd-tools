@@ -1,0 +1,168 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="rz-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen, hacé clic o pegá', 'Drop an image, click or paste')}</strong><span class="hint">{L('Recortá, rotá, enderezá y cambiá el tamaño', 'Crop, rotate, straighten and resize')}</span></div>
+  <input type="file" id="rz-file" accept="image/*,.heic,.heif,.jxl,.tif,.tiff" hidden />
+  <div class="split2" id="rz-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker rz-stage" id="rz-stage">
+        <div class="rz-wrap" id="rz-wrap">
+          <canvas id="rz-c"></canvas>
+          <div class="crop" id="rz-crop">
+            <i class="g"></i>
+            {['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => <b data-h={h}></b>)}
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn sm ghost" type="button" id="rz-rl" title={L('Rotar a la izquierda', 'Rotate left')}>⟲ 90°</button>
+        <button class="btn sm ghost" type="button" id="rz-rr" title={L('Rotar a la derecha', 'Rotate right')}>⟳ 90°</button>
+        <button class="btn sm ghost" type="button" id="rz-fh">⇋ {L('Espejar', 'Flip')}</button>
+        <button class="btn sm ghost" type="button" id="rz-fv">⇵ {L('Voltear', 'Flip V')}</button>
+        <label style="flex:1;min-width:180px"><span class="label-row">{L('Enderezar', 'Straighten')}<b class="mono" id="rz-av">0°</b></span><input type="range" id="rz-a" min="-45" max="45" step="0.5" value="0" /></label>
+        <button class="btn sm ghost" type="button" id="rz-reset">{L('Restablecer', 'Reset')}</button>
+      </div>
+      <ExportBar lang={lang} id="rz-x" formats={['png', 'jpeg', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      <span class="label">{L('Recorte', 'Crop')}</span>
+      <div class="chips2" id="rz-asp">
+        <button type="button" data-a="0" aria-pressed="true">{L('Libre', 'Free')}</button>
+        <button type="button" data-a="src">{L('Original', 'Original')}</button>
+        <button type="button" data-a="1">1:1</button><button type="button" data-a="1.3333">4:3</button><button type="button" data-a="1.5">3:2</button>
+        <button type="button" data-a="1.7778">16:9</button><button type="button" data-a="0.8">4:5</button><button type="button" data-a="0.5625">9:16</button>
+      </div>
+      <div class="grid4">
+        <label>X<input type="number" id="rz-cx" min="0" /></label><label>Y<input type="number" id="rz-cy" min="0" /></label>
+        <label>{L('Ancho', 'W')}<input type="number" id="rz-cw" min="1" /></label><label>{L('Alto', 'H')}<input type="number" id="rz-ch" min="1" /></label>
+      </div>
+      <span class="label">{L('Tamaño final', 'Output size')}</span>
+      <div class="row nowrap">
+        <label>{L('Ancho', 'Width')}<input type="number" id="rz-w" min="1" /></label>
+        <button class="btn sm ghost lock" type="button" id="rz-lock" aria-pressed="true" title={L('Mantener proporción', 'Keep ratio')}>🔗</button>
+        <label>{L('Alto', 'Height')}<input type="number" id="rz-h" min="1" /></label>
+      </div>
+      <div class="chips2" id="rz-pct"><button type="button" data-p="25">25%</button><button type="button" data-p="50">50%</button><button type="button" data-p="75">75%</button><button type="button" data-p="100">100%</button><button type="button" data-p="200">200%</button></div>
+      <p class="hint" id="rz-info"></p>
+    </aside>
+  </div>
+</div>
+<style>
+  .rz-stage { padding: 24px; }
+  .rz-wrap { position: relative; line-height: 0; }
+  .rz-wrap canvas { max-height: 64vh; }
+  .crop { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / .55); outline: 1px solid #fff; cursor: move; touch-action: none; }
+  .rz-stage { overflow: hidden; }
+  .crop .g { position: absolute; inset: 0; background: linear-gradient(to right, transparent 33.2%, rgb(255 255 255 / .4) 33.3%, transparent 33.5%, transparent 66.5%, rgb(255 255 255 / .4) 66.6%, transparent 66.8%), linear-gradient(to bottom, transparent 33.2%, rgb(255 255 255 / .4) 33.3%, transparent 33.5%, transparent 66.5%, rgb(255 255 255 / .4) 66.6%, transparent 66.8%); pointer-events: none; }
+  .crop b { position: absolute; width: 14px; height: 14px; background: #fff; border-radius: 3px; box-shadow: 0 1px 3px rgb(0 0 0 / .4); margin: -7px; }
+  .crop b[data-h='nw'] { left: 0; top: 0; cursor: nwse-resize; } .crop b[data-h='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
+  .crop b[data-h='se'] { left: 100%; top: 100%; cursor: nwse-resize; } .crop b[data-h='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
+  .crop b[data-h='n'] { left: 50%; top: 0; cursor: ns-resize; width: 22px; height: 8px; margin: -4px -11px; } .crop b[data-h='s'] { left: 50%; top: 100%; cursor: ns-resize; width: 22px; height: 8px; margin: -4px -11px; }
+  .crop b[data-h='e'] { left: 100%; top: 50%; cursor: ew-resize; width: 8px; height: 22px; margin: -11px -4px; } .crop b[data-h='w'] { left: 0; top: 50%; cursor: ew-resize; width: 8px; height: 22px; margin: -11px -4px; }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .nowrap { flex-wrap: nowrap; align-items: end; } .nowrap label { flex: 1; min-width: 0; }
+  .lock[aria-pressed='false'] { opacity: .45; }
+</style>
+<script>
+  import { $, $$, tr } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  let file: File | null = null, src: HTMLCanvasElement | null = null, work: HTMLCanvasElement | null = null;
+  let rot = 0, fh = false, fv = false, ang = 0, aspect = 0;
+  let cr = { x: 0, y: 0, w: 0, h: 0 }; // in work pixels
+  const cv = $<HTMLCanvasElement>('#rz-c'), box = $('#rz-crop');
+  const I = (s: string) => $<HTMLInputElement>(s);
+
+  function rebuild(resetCrop = true) {
+    if (!src) return;
+    const r = ((rot % 360) + 360) % 360, a = (ang * Math.PI) / 180, swap = r % 180 !== 0;
+    const w0 = swap ? src.height : src.width, h0 = swap ? src.width : src.height;
+    const W = Math.round(Math.abs(w0 * Math.cos(a)) + Math.abs(h0 * Math.sin(a))), H = Math.round(Math.abs(w0 * Math.sin(a)) + Math.abs(h0 * Math.cos(a)));
+    work = newCanvas(W, H); const x = work.getContext('2d')!;
+    x.translate(W / 2, H / 2); x.rotate(a + (r * Math.PI) / 180); x.scale(fh ? -1 : 1, fv ? -1 : 1); x.imageSmoothingQuality = 'high';
+    x.drawImage(src, -src.width / 2, -src.height / 2);
+    // display copy (fast)
+    const k = Math.min(1, 1600 / Math.max(W, H)); cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+    cv.getContext('2d')!.drawImage(work, 0, 0, cv.width, cv.height);
+    if (resetCrop) {
+      if (ang) { // largest axis-aligned rect inside the rotated image
+        const s = Math.abs(Math.sin(a)), c = Math.abs(Math.cos(a)), long = Math.max(w0, h0), short = Math.min(w0, h0);
+        let wr: number, hr: number;
+        if (short <= 2 * s * c * long || Math.abs(s - c) < 1e-10) { const xx = 0.5 * short; [wr, hr] = w0 >= h0 ? [xx / s, xx / c] : [xx / c, xx / s]; }
+        else { const c2 = c * c - s * s; wr = (w0 * c - h0 * s) / c2; hr = (h0 * c - w0 * s) / c2; }
+        cr = { x: (W - wr) / 2, y: (H - hr) / 2, w: wr, h: hr };
+      } else cr = { x: 0, y: 0, w: W, h: H };
+      if (aspect) fitAspect();
+    }
+    place(); outSize(true);
+  }
+  function fitAspect() {
+    if (!work || !aspect) return;
+    const cx = cr.x + cr.w / 2, cy = cr.y + cr.h / 2; let w = cr.w, h = w / aspect;
+    if (h > cr.h) { h = cr.h; w = h * aspect; }
+    cr = { x: cx - w / 2, y: cy - h / 2, w, h }; clampCrop();
+  }
+  function clampCrop() { if (!work) return; cr.w = Math.min(Math.max(4, cr.w), work.width); cr.h = Math.min(Math.max(4, cr.h), work.height); cr.x = Math.min(Math.max(0, cr.x), work.width - cr.w); cr.y = Math.min(Math.max(0, cr.y), work.height - cr.h); }
+  function place() {
+    if (!work) return; const k = cv.getBoundingClientRect().width / work.width;
+    Object.assign(box.style, { left: cr.x * k + 'px', top: cr.y * k + 'px', width: cr.w * k + 'px', height: cr.h * k + 'px' });
+    I('#rz-cx').value = String(Math.round(cr.x)); I('#rz-cy').value = String(Math.round(cr.y)); I('#rz-cw').value = String(Math.round(cr.w)); I('#rz-ch').value = String(Math.round(cr.h));
+  }
+  let lastCrop = '';
+  function outSize(force = false) {
+    const key = `${Math.round(cr.w)}x${Math.round(cr.h)}`; if (!force && key === lastCrop) return; lastCrop = key;
+    I('#rz-w').value = String(Math.round(cr.w)); I('#rz-h').value = String(Math.round(cr.h)); info();
+  }
+  const info = () => { $('#rz-info').textContent = `${tr('Original', 'Original')}: ${src?.width}×${src?.height} → ${I('#rz-w').value}×${I('#rz-h').value} px`; };
+
+  // drag
+  new ResizeObserver(place).observe(cv);
+  box.addEventListener('pointerdown', (e) => {
+    if (!work) return; e.preventDefault(); box.setPointerCapture(e.pointerId);
+    const h = (e.target as HTMLElement).dataset.h || 'move', k = cv.getBoundingClientRect().width / work.width, s = { ...cr }, x0 = e.clientX, y0 = e.clientY;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - x0) / k, dy = (ev.clientY - y0) / k; let { x, y, w, h: hh } = s;
+      if (h === 'move') { x += dx; y += dy; }
+      else {
+        if (h.includes('e')) w = s.w + dx; if (h.includes('s')) hh = s.h + dy;
+        if (h.includes('w')) { w = s.w - dx; x = s.x + dx; } if (h.includes('n')) { hh = s.h - dy; y = s.y + dy; }
+        if (aspect) { if (h === 'n' || h === 's') w = hh * aspect; else hh = w / aspect; if (h.includes('n')) y = s.y + s.h - hh; if (h.includes('w')) x = s.x + s.w - w; }
+        if (w < 8) w = 8; if (hh < 8) hh = 8;
+      }
+      cr = { x, y, w, h: hh }; clampCrop(); place(); outSize();
+    };
+    const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); };
+    box.addEventListener('pointermove', move); box.addEventListener('pointerup', up);
+  });
+  ['#rz-cx', '#rz-cy', '#rz-cw', '#rz-ch'].forEach((s) => I(s).addEventListener('input', () => { cr = { x: +I('#rz-cx').value, y: +I('#rz-cy').value, w: +I('#rz-cw').value, h: +I('#rz-ch').value }; clampCrop(); place(); outSize(); }));
+  $$<HTMLButtonElement>('#rz-asp button').forEach((b) => b.addEventListener('click', () => {
+    $$('#rz-asp button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    aspect = b.dataset.a === 'src' ? (src ? src.width / src.height : 0) : +b.dataset.a!; if (aspect) { cr = work ? { x: 0, y: 0, w: work.width, h: work.height } : cr; fitAspect(); } place(); outSize(true);
+  }));
+  const locked = () => $('#rz-lock').getAttribute('aria-pressed') === 'true';
+  $('#rz-lock').addEventListener('click', () => $('#rz-lock').setAttribute('aria-pressed', String(!locked())));
+  I('#rz-w').addEventListener('input', () => { if (locked()) I('#rz-h').value = String(Math.max(1, Math.round((+I('#rz-w').value * cr.h) / cr.w))); info(); });
+  I('#rz-h').addEventListener('input', () => { if (locked()) I('#rz-w').value = String(Math.max(1, Math.round((+I('#rz-h').value * cr.w) / cr.h))); info(); });
+  $$<HTMLButtonElement>('#rz-pct button').forEach((b) => b.addEventListener('click', () => { const p = +b.dataset.p! / 100; I('#rz-w').value = String(Math.round(cr.w * p)); I('#rz-h').value = String(Math.round(cr.h * p)); info(); }));
+  $('#rz-rl').addEventListener('click', () => { rot -= 90; rebuild(); });
+  $('#rz-rr').addEventListener('click', () => { rot += 90; rebuild(); });
+  $('#rz-fh').addEventListener('click', () => { fh = !fh; rebuild(false); });
+  $('#rz-fv').addEventListener('click', () => { fv = !fv; rebuild(false); });
+  I('#rz-a').addEventListener('input', () => { ang = +I('#rz-a').value; $('#rz-av').textContent = ang + '°'; rebuild(); });
+  $('#rz-reset').addEventListener('click', () => { rot = 0; fh = fv = false; ang = 0; I('#rz-a').value = '0'; $('#rz-av').textContent = '0°'; rebuild(); });
+
+  function render() {
+    if (!work) return null;
+    const W = Math.max(1, +I('#rz-w').value || Math.round(cr.w)), H = Math.max(1, +I('#rz-h').value || Math.round(cr.h));
+    let c = newCanvas(cr.w, cr.h); c.getContext('2d')!.drawImage(work, cr.x, cr.y, cr.w, cr.h, 0, 0, c.width, c.height);
+    // step down by halves for clean downscaling
+    while (c.width / 2 >= W && c.height / 2 >= H) { const t = newCanvas(c.width / 2, c.height / 2), x = t.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, t.width, t.height); c = t; }
+    const o = newCanvas(W, H), x = o.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, W, H); return o;
+  }
+  imageInput($('#rz-drop'), I('#rz-file'), async ([f]) => { file = f; src = await loadCanvas(f); $('#rz-drop').hidden = true; $('#rz-work').hidden = false; rot = 0; fh = fv = false; ang = 0; requestAnimationFrame(() => rebuild()); });
+  wireExport($('#rz-x'), render, () => `${baseName(file)}-${I('#rz-w').value}x${I('#rz-h').value}`);
+</script>

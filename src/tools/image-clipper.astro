@@ -1,0 +1,59 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="cl-drop" tabindex="0" role="button"><strong>{L('Soltá un PNG con bordes transparentes', 'Drop a PNG with transparent borders')}</strong><span class="hint">{L('También recorta bordes de un color sólido (fondos blancos, capturas)', 'Also trims solid-colour borders (white backgrounds, screenshots)')}</span></div>
+  <input type="file" id="cl-file" accept="image/*" multiple hidden />
+  <div class="split2" id="cl-work" hidden>
+    <div class="stack">
+      <div class="grid2">
+        <figure class="fig"><figcaption id="cl-a"></figcaption><div class="stagebox checker"><canvas id="cl-ca"></canvas></div></figure>
+        <figure class="fig"><figcaption id="cl-b"></figcaption><div class="stagebox checker"><canvas id="cl-cb"></canvas></div></figure>
+      </div>
+      <ExportBar lang={lang} id="cl-x" formats={['png', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      <span class="label">{L('Qué recortar', 'Trim')}</span>
+      <div class="seg" id="cl-mode"><button type="button" data-value="alpha" aria-pressed="true">{L('Transparencia', 'Transparency')}</button><button type="button" data-value="color" aria-pressed="false">{L('Color del borde', 'Edge colour')}</button></div>
+      <label><span class="label-row">{L('Tolerancia', 'Tolerance')}<b class="mono" id="cl-tv"></b></span><input type="range" id="cl-t" min="0" max="120" value="8" /></label>
+      <label><span class="label-row">{L('Margen a dejar', 'Padding to keep')}<b class="mono" id="cl-pv"></b></span><input type="range" id="cl-p" min="0" max="200" value="0" /></label>
+      <label class="check"><input type="checkbox" id="cl-sq" />{L('Hacerla cuadrada', 'Make it square')}</label>
+    </aside>
+  </div>
+</div>
+<style>.fig { margin: 0; display: grid; gap: 6px; } .fig figcaption { font: 12px var(--mono); color: var(--ink-3); }</style>
+<script>
+  import { $, $$, seg } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, baseName, newCanvas } from '../lib/img';
+  let src: HTMLCanvasElement | null = null, file: File | null = null;
+  const mode = seg($('#cl-mode'), () => run());
+  $$('aside input').forEach((i) => i.addEventListener('input', () => run()));
+  function bounds(c: HTMLCanvasElement) {
+    const { width: w, height: h } = c, d = c.getContext('2d')!.getImageData(0, 0, w, h).data, tol = +$<HTMLInputElement>('#cl-t').value;
+    const ref = [d[0], d[1], d[2], d[3]], alpha = mode.get() === 'alpha';
+    const keep = (i: number) => alpha ? d[i + 3] > tol : Math.abs(d[i] - ref[0]) + Math.abs(d[i + 1] - ref[1]) + Math.abs(d[i + 2] - ref[2]) + Math.abs(d[i + 3] - ref[3]) > tol * 2;
+    let t = h, b = -1, l = w, r = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep((y * w + x) * 4)) { if (y < t) t = y; if (y > b) b = y; if (x < l) l = x; if (x > r) r = x; }
+    return b < 0 ? null : { x: l, y: t, w: r - l + 1, h: b - t + 1 };
+  }
+  function render() {
+    if (!src) return null; const bb = bounds(src) ?? { x: 0, y: 0, w: src.width, h: src.height }, p = +$<HTMLInputElement>('#cl-p').value;
+    let W = bb.w + p * 2, H = bb.h + p * 2; if ($<HTMLInputElement>('#cl-sq').checked) W = H = Math.max(W, H);
+    const c = newCanvas(W, H); c.getContext('2d')!.drawImage(src, bb.x, bb.y, bb.w, bb.h, (W - bb.w) / 2, (H - bb.h) / 2, bb.w, bb.h); return c;
+  }
+  function run() {
+    $('#cl-tv').textContent = $<HTMLInputElement>('#cl-t').value; $('#cl-pv').textContent = $<HTMLInputElement>('#cl-p').value + ' px';
+    if (!src) return; const out = render()!, cb = $<HTMLCanvasElement>('#cl-cb'); cb.width = out.width; cb.height = out.height; cb.getContext('2d')!.drawImage(out, 0, 0);
+    $('#cl-a').textContent = `Original · ${src.width}×${src.height}`; $('#cl-b').textContent = `${out.width}×${out.height} · −${Math.round((1 - (out.width * out.height) / (src.width * src.height)) * 100)}% px`;
+  }
+  imageInput($('#cl-drop'), $<HTMLInputElement>('#cl-file'), async ([f]) => {
+    file = f; src = await loadCanvas(f); const ca = $<HTMLCanvasElement>('#cl-ca'); ca.width = src.width; ca.height = src.height; ca.getContext('2d')!.drawImage(src, 0, 0);
+    const d = src.getContext('2d')!.getImageData(0, 0, 1, 1).data; if (d[3] === 255) mode.set('color');
+    $('#cl-drop').hidden = true; $('#cl-work').hidden = false; run();
+  });
+  wireExport($('#cl-x'), render, () => baseName(file) + '-trim');
+</script>

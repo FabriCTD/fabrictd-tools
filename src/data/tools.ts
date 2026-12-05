@@ -89,7 +89,7 @@ const rows: Row[] = [
   // ── Images
   ['image-atlas', 'image', 'Atlas de imagen', 'Image atlas', 'Todo sobre una imagen: dimensiones, EXIF, colores, histograma.', 'Everything about an image: size, EXIF, colours, histogram.', 'exif info metadata'],
   ['image-compressor', 'image', 'Comprimir imágenes', 'Image compressor', 'Reducí el peso de JPG, PNG, WebP y AVIF en lote.', 'Shrink JPG, PNG, WebP and AVIF in bulk.', 'compress comprimir optimizar'],
-  ['image-converter', 'image', 'Convertir imágenes', 'Image converter', 'PNG, JPG, WebP, AVIF, GIF, BMP e ICO, con redimensionado.', 'PNG, JPG, WebP, AVIF, GIF, BMP and ICO, with resizing.', 'webp png jpg avif ico resize'],
+  ['image-converter', 'image', 'Convertir imágenes', 'Image converter', 'HEIC, SVG, WebP, AVIF, JPEG XL, TIFF, ICO y más, con tamaño, rotación y lote.', 'HEIC, SVG, WebP, AVIF, JPEG XL, TIFF, ICO and more, with resizing, rotation and batch.', 'webp png jpg avif ico heic svg tiff jxl gif bmp resize convertir'],
   ['image-resizer', 'image', 'Redimensionar y recortar', 'Resize & crop', 'Cambiá el tamaño, recortá, rotá y espejá.', 'Resize, crop, rotate and flip.', 'resize crop rotate'],
   ['favicon', 'image', 'Generador de favicons', 'Favicon generator', 'Todos los tamaños de favicon desde una imagen, con ICO y manifest.', 'Every favicon size from one image, with ICO and manifest.', 'favicon ico apple touch'],
   ['image-clipper', 'image', 'Recortar transparencias', 'Trim transparency', 'Quitá los bordes transparentes de un PNG.', 'Trim transparent edges from a PNG.', 'trim png'],

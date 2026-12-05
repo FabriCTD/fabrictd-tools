@@ -1,0 +1,57 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="cs-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen panorámica', 'Drop a panoramic image')}</strong><span class="hint">{L('La partimos en slides para que el carrusel se vea continuo al deslizar', 'We slice it into slides so the carousel looks seamless when swiping')}</span></div>
+  <input type="file" id="cs-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="cs-work" hidden>
+    <div class="stack">
+      <div class="strip" id="cs-strip"></div>
+      <p class="hint" id="cs-info"></p>
+      <div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="cs-dl">{L('Descargar slides (.zip)', 'Download slides (.zip)')}</button></div>
+    </div>
+    <aside class="panel stack">
+      <label><span class="label-row">{L('Cantidad de slides', 'Number of slides')}<b class="mono" id="cs-nv"></b></span><input type="range" id="cs-n" min="2" max="20" value="3" /></label>
+      <span class="label">{L('Formato de cada slide', 'Slide format')}</span>
+      <div class="seg" id="cs-f"><button type="button" data-value="1080x1350" aria-pressed="true">4:5</button><button type="button" data-value="1080x1080" aria-pressed="false">1:1</button><button type="button" data-value="1080x1920" aria-pressed="false">9:16</button></div>
+      <label><span class="label-row">{L('Posición vertical', 'Vertical position')}<b class="mono" id="cs-yv"></b></span><input type="range" id="cs-y" min="0" max="100" value="50" /></label>
+      <label class="check"><input type="checkbox" id="cs-auto" checked />{L('Elegir cantidad automáticamente', 'Pick count automatically')}</label>
+      <label class="check"><input type="checkbox" id="cs-num" />{L('Numerar archivos 01, 02…', 'Number files 01, 02…')}</label>
+    </aside>
+  </div>
+</div>
+<style>
+  .strip { display: flex; gap: 4px; overflow-x: auto; padding: 4px; border-radius: 12px; background: var(--sunk); }
+  .strip :global(canvas) { height: min(52vh, 420px); width: auto; flex: none; border-radius: 4px; }
+</style>
+<script>
+  import { $, seg, tr, download } from '../lib/ui';
+  import { imageInput, loadCanvas, canvasBlob, newCanvas, baseName } from '../lib/img';
+  import { zipSync } from 'fflate';
+  let src: HTMLCanvasElement | null = null, file: File | null = null;
+  const fmt = seg($('#cs-f'), () => draw());
+  const N = $<HTMLInputElement>('#cs-n');
+  ['#cs-n', '#cs-y', '#cs-auto'].forEach((s) => $(s).addEventListener('input', () => { if (s === '#cs-n') $<HTMLInputElement>('#cs-auto').checked = false; draw(); }));
+  const dims = () => fmt.get().split('x').map(Number);
+  function slices() {
+    const [sw, sh] = dims(); if (!src) return [];
+    if ($<HTMLInputElement>('#cs-auto').checked) N.value = String(Math.max(2, Math.min(20, Math.round((src.width / src.height) / (sw / sh)))));
+    const n = +N.value, k = (sh / src.height) * Math.max(1, (n * sw) / (src.width * (sh / src.height)));
+    const tw = src.width * k, th = src.height * k, oy = (sh - th) * (+$<HTMLInputElement>('#cs-y').value / 100), ox = (n * sw - tw) / 2;
+    return Array.from({ length: n }, (_, i) => { const c = newCanvas(sw, sh), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, sw, sh); x.imageSmoothingQuality = 'high'; x.drawImage(src!, ox - i * sw, oy, tw, th); return c; });
+  }
+  function draw() {
+    $('#cs-nv').textContent = N.value; $('#cs-yv').textContent = $<HTMLInputElement>('#cs-y').value + '%';
+    const s = slices(); $('#cs-strip').replaceChildren(...s); $('#cs-nv').textContent = N.value;
+    const [sw, sh] = dims(); $('#cs-info').textContent = s.length ? tr(`${s.length} slides de ${sw}×${sh}. Subilos en orden al mismo post.`, `${s.length} slides of ${sw}×${sh}. Upload them in order to the same post.`) : '';
+  }
+  imageInput($('#cs-drop'), $<HTMLInputElement>('#cs-file'), async ([f]) => { file = f; src = await loadCanvas(f, 12000); $('#cs-drop').hidden = true; $('#cs-work').hidden = false; draw(); });
+  $('#cs-dl').addEventListener('click', async () => {
+    const s = slices(), files: Record<string, Uint8Array> = {}, b = baseName(file), num = $<HTMLInputElement>('#cs-num').checked;
+    for (let i = 0; i < s.length; i++) files[`${num ? String(i + 1).padStart(2, '0') + '-' : ''}${b}-${i + 1}.jpg`] = new Uint8Array(await (await canvasBlob(s[i], 'jpeg', 92)).arrayBuffer());
+    download(new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' }), `${b}-carrusel.zip`);
+  });
+</script>

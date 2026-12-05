@@ -1,0 +1,67 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="sp-drop" tabindex="0" role="button"><strong>{L('Soltá una imagen', 'Drop an image')}</strong><span class="hint">{L('Grillas para Instagram, sprites, impresión en varias hojas', 'Instagram grids, sprites, multi-page prints')}</span></div>
+  <input type="file" id="sp-file" accept="image/*,.heic,.heif" hidden />
+  <div class="split2" id="sp-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><div class="wrap"><canvas id="sp-c"></canvas><div class="grid" id="sp-g"></div></div></div>
+      <p class="hint" id="sp-info"></p>
+      <div class="row"><span class="spacer"></span><button class="btn primary" type="button" id="sp-dl">{L('Descargar piezas (.zip)', 'Download tiles (.zip)')}</button></div>
+    </div>
+    <aside class="panel stack">
+      <div class="seg" id="sp-mode"><button type="button" data-value="grid" aria-pressed="true">{L('Filas × columnas', 'Rows × columns')}</button><button type="button" data-value="size" aria-pressed="false">{L('Tamaño de pieza', 'Tile size')}</button></div>
+      <div class="row nowrap" id="sp-gw"><label>{L('Filas', 'Rows')}<input type="number" id="sp-r" value="3" min="1" max="50" /></label><label>{L('Columnas', 'Columns')}<input type="number" id="sp-cn" value="3" min="1" max="50" /></label></div>
+      <div class="row nowrap" id="sp-sw" hidden><label>{L('Ancho', 'Width')}<input type="number" id="sp-tw" value="512" min="8" /></label><label>{L('Alto', 'Height')}<input type="number" id="sp-th" value="512" min="8" /></label></div>
+      <div class="chips2"><button type="button" data-p="1x3">{L('Carrusel 1×3', 'Carousel 1×3')}</button><button type="button" data-p="3x3">{L('Grilla IG 3×3', 'IG grid 3×3')}</button><button type="button" data-p="2x2">2×2</button><button type="button" data-p="4x4">4×4</button></div>
+      <label>{L('Formato', 'Format')}<select id="sp-f"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select></label>
+      <label class="check"><input type="checkbox" id="sp-rev" />{L('Numerar desde el final (para publicar en orden en Instagram)', 'Number from the end (to post in order on Instagram)')}</label>
+    </aside>
+  </div>
+</div>
+<style>
+  .wrap { position: relative; line-height: 0; } .wrap canvas { max-height: 64vh; }
+  .grid { position: absolute; inset: 0; pointer-events: none; }
+  .grid :global(i) { position: absolute; background: rgb(255 255 255 / .85); box-shadow: 0 0 0 1px rgb(0 0 0 / .3); }
+  .grid :global(span) { position: absolute; font: 600 12px var(--mono); color: #fff; text-shadow: 0 1px 2px #000; padding: 4px 6px; line-height: 1; }
+  .nowrap { flex-wrap: nowrap; } .nowrap label { flex: 1; }
+</style>
+<script>
+  import { $, $$, seg, tr, download } from '../lib/ui';
+  import { imageInput, loadCanvas, canvasBlob, newCanvas, baseName } from '../lib/img';
+  import { zipSync } from 'fflate';
+  let src: HTMLCanvasElement | null = null, file: File | null = null;
+  const mode = seg($('#sp-mode'), (m) => { $('#sp-gw').hidden = m !== 'grid'; $('#sp-sw').hidden = m !== 'size'; draw(); });
+  const n = (s: string) => Math.max(1, +$<HTMLInputElement>(s).value || 1);
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', draw));
+  $$<HTMLButtonElement>('[data-p]').forEach((b) => b.addEventListener('click', () => { const [r, c] = b.dataset.p!.split('x'); $<HTMLInputElement>('#sp-r').value = r; $<HTMLInputElement>('#sp-cn').value = c; mode.set('grid'); }));
+  function cuts() {
+    if (!src) return { xs: [0], ys: [0] }; const W = src.width, H = src.height;
+    if (mode.get() === 'grid') { const r = n('#sp-r'), c = n('#sp-cn'); return { xs: Array.from({ length: c + 1 }, (_, i) => Math.round((i * W) / c)), ys: Array.from({ length: r + 1 }, (_, i) => Math.round((i * H) / r)) }; }
+    const tw = n('#sp-tw'), th = n('#sp-th'), xs = [0], ys = [0]; while (xs[xs.length - 1] < W) xs.push(Math.min(W, xs[xs.length - 1] + tw)); while (ys[ys.length - 1] < H) ys.push(Math.min(H, ys[ys.length - 1] + th)); return { xs, ys };
+  }
+  function draw() {
+    if (!src) return; const { xs, ys } = cuts(), g = $('#sp-g'), total = (xs.length - 1) * (ys.length - 1), rev = $<HTMLInputElement>('#sp-rev').checked;
+    let h = ''; xs.slice(1, -1).forEach((x) => (h += `<i style="left:${(x / src!.width) * 100}%;top:0;bottom:0;width:2px;margin-left:-1px"></i>`)); ys.slice(1, -1).forEach((y) => (h += `<i style="top:${(y / src!.height) * 100}%;left:0;right:0;height:2px;margin-top:-1px"></i>`));
+    let k = 0; for (let r = 0; r < ys.length - 1; r++) for (let c = 0; c < xs.length - 1; c++) { k++; h += `<span style="left:${(xs[c] / src!.width) * 100}%;top:${(ys[r] / src!.height) * 100}%">${rev ? total - k + 1 : k}</span>`; }
+    g.innerHTML = h;
+    $('#sp-info').textContent = tr(`${total} piezas de ~${xs[1] - xs[0]}×${ys[1] - ys[0]} px`, `${total} tiles of ~${xs[1] - xs[0]}×${ys[1] - ys[0]} px`);
+  }
+  imageInput($('#sp-drop'), $<HTMLInputElement>('#sp-file'), async ([f]) => {
+    file = f; src = await loadCanvas(f); const c = $<HTMLCanvasElement>('#sp-c'); c.width = src.width; c.height = src.height; c.getContext('2d')!.drawImage(src, 0, 0);
+    $('#sp-drop').hidden = true; $('#sp-work').hidden = false; draw();
+  });
+  $('#sp-dl').addEventListener('click', async () => {
+    if (!src) return; const { xs, ys } = cuts(), f = $<HTMLSelectElement>('#sp-f').value as 'png', ext = f === 'jpeg' ? 'jpg' : f, files: Record<string, Uint8Array> = {}, total = (xs.length - 1) * (ys.length - 1), rev = $<HTMLInputElement>('#sp-rev').checked;
+    let k = 0;
+    for (let r = 0; r < ys.length - 1; r++) for (let c = 0; c < xs.length - 1; c++) {
+      k++; const w = xs[c + 1] - xs[c], h = ys[r + 1] - ys[r], t = newCanvas(w, h); t.getContext('2d')!.drawImage(src, xs[c], ys[r], w, h, 0, 0, w, h);
+      files[`${baseName(file)}-${String(rev ? total - k + 1 : k).padStart(2, '0')}-r${r + 1}c${c + 1}.${ext}`] = new Uint8Array(await (await canvasBlob(t, f, 92)).arrayBuffer());
+    }
+    download(new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' }), `${baseName(file)}-tiles.zip`);
+  });
+</script>

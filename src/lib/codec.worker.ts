@@ -12,6 +12,10 @@ async function decode(buf: ArrayBuffer, type: string): Promise<ImageData> {
   if (kind === 'jxl') return (await import('@jsquash/jxl')).decode(buf);
   if (kind === 'qoi') return decodeQoi(new Uint8Array(buf));
   if (kind === 'tiff') return decodeTiff(buf);
+  if (kind === 'heic') {
+    const { heicTo } = await import('heic-to/next');
+    return bitmapToData(await heicTo({ blob: new Blob([buf], { type: 'image/heic' }), type: 'bitmap' }));
+  }
   try {
     const bmp = await createImageBitmap(new Blob([buf], { type }));
     const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d', { willReadFrequently: true })!;
@@ -24,6 +28,34 @@ async function decode(buf: ArrayBuffer, type: string): Promise<ImageData> {
     if (kind === 'jpeg') return (await import('@jsquash/jpeg')).decode(buf);
     throw new Error('unsupported');
   }
+}
+
+function bitmapToData(bmp: ImageBitmap) {
+  const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d', { willReadFrequently: true })!;
+  x.drawImage(bmp, 0, 0); bmp.close();
+  return x.getImageData(0, 0, c.width, c.height);
+}
+
+/** Rotate (multiples of 90°) and flip. */
+function transform(img: ImageData, rotate = 0, flipH = false, flipV = false): ImageData {
+  rotate = ((rotate % 360) + 360) % 360;
+  if (!rotate && !flipH && !flipV) return img;
+  const src = new OffscreenCanvas(img.width, img.height); src.getContext('2d')!.putImageData(img, 0, 0);
+  const swap = rotate === 90 || rotate === 270, w = swap ? img.height : img.width, h = swap ? img.width : img.height;
+  const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true })!;
+  x.translate(w / 2, h / 2); x.rotate((rotate * Math.PI) / 180); x.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+  x.drawImage(src, -img.width / 2, -img.height / 2);
+  return x.getImageData(0, 0, w, h);
+}
+
+/** Place a resized image on a canvas of the target size (contain = letterbox, cover = crop). */
+function compose(img: ImageData, w: number, h: number, bg?: string): ImageData {
+  if (img.width === w && img.height === h) return img;
+  const src = new OffscreenCanvas(img.width, img.height); src.getContext('2d')!.putImageData(img, 0, 0);
+  const c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true })!;
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, w, h); }
+  x.drawImage(src, Math.round((w - img.width) / 2), Math.round((h - img.height) / 2));
+  return x.getImageData(0, 0, w, h);
 }
 
 function flatten(img: ImageData, bg: string) {
@@ -68,9 +100,16 @@ ctx.onmessage = async (e: MessageEvent<CodecRequest>) => {
   try {
     let img = q.image ?? (await decode(q.buf!, q.type || ''));
     if (q.op === 'decode') { ctx.postMessage({ id: q.id, image: img } satisfies CodecResponse, [img.data.buffer]); return; }
-    if (q.resize && (q.resize.width !== img.width || q.resize.height !== img.height)) {
-      const resize = (await import('@jsquash/resize')).default;
-      img = await resize(img, { width: q.resize.width, height: q.resize.height, method: q.resize.method as any, fitMethod: 'stretch' });
+    if (q.transform) img = transform(img, q.transform.rotate, q.transform.flipH, q.transform.flipV);
+    if (q.resize) {
+      const { width: W, height: H, fit = 'stretch' } = q.resize;
+      let w = W, h = H;
+      if (fit !== 'stretch') { const k = (fit === 'contain' ? Math.min : Math.max)(W / img.width, H / img.height); w = Math.max(1, Math.round(img.width * k)); h = Math.max(1, Math.round(img.height * k)); }
+      if (w !== img.width || h !== img.height) {
+        const resize = (await import('@jsquash/resize')).default;
+        img = await resize(img, { width: w, height: h, method: q.resize.method as any, fitMethod: 'stretch' });
+      }
+      if (fit !== 'stretch') img = compose(img, W, H, fit === 'contain' ? q.resize.bg : undefined);
     }
     const out = await encode(img, q.fmt!, q.opts || {});
     // JPEG XL can't be shown by most browsers: send back pixels for the preview.

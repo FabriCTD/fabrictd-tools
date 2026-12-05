@@ -1,0 +1,100 @@
+---
+import type { Lang } from '../i18n';
+import ExportBar from '../components/ExportBar.astro';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop tall" id="st-drop" tabindex="0" role="button"><strong>{L('Soltá dos o más imágenes', 'Drop two or more images')}</strong><span class="hint">{L('Antes/después, collages, capturas largas', 'Before/after, collages, long screenshots')}</span></div>
+  <input type="file" id="st-file" accept="image/*,.heic,.heif" multiple hidden />
+  <div class="split2" id="st-work" hidden>
+    <div class="stack">
+      <div class="stagebox checker"><canvas id="st-c"></canvas></div>
+      <div class="thumbs" id="st-list"></div>
+      <ExportBar lang={lang} id="st-x" formats={['png', 'jpeg', 'webp', 'avif']} />
+    </div>
+    <aside class="panel stack">
+      <div class="seg" id="st-lay"><button type="button" data-value="row" aria-pressed="true">{L('Fila', 'Row')}</button><button type="button" data-value="col" aria-pressed="false">{L('Columna', 'Column')}</button><button type="button" data-value="grid" aria-pressed="false">{L('Grilla', 'Grid')}</button></div>
+      <label id="st-cw" hidden>{L('Columnas', 'Columns')}<input type="number" id="st-cols" value="2" min="1" max="12" /></label>
+      <label class="check"><input type="checkbox" id="st-eq" checked />{L('Igualar tamaño', 'Match sizes')}</label>
+      <label><span class="label-row">{L('Separación', 'Gap')}<b class="mono" id="st-gv"></b></span><input type="range" id="st-g" min="0" max="120" value="0" /></label>
+      <label><span class="label-row">{L('Esquinas', 'Corners')}<b class="mono" id="st-rv"></b></span><input type="range" id="st-r" min="0" max="80" value="0" /></label>
+      <label>{L('Fondo', 'Background')}<span class="row"><input type="color" id="st-bg" value="#ffffff" /><label class="check"><input type="checkbox" id="st-bgt" checked />{L('Transparente', 'Transparent')}</label></span></label>
+      <label>{L('Alineación', 'Alignment')}<select id="st-al"><option value="center">{L('Centro', 'Centre')}</option><option value="start">{L('Inicio', 'Start')}</option><option value="end">{L('Final', 'End')}</option></select></label>
+      <label><span class="label-row">{L('Ancho máximo', 'Max width')}<b class="mono" id="st-mv"></b></span><input type="range" id="st-m" min="0" max="8000" step="100" value="0" /></label>
+    </aside>
+  </div>
+</div>
+<style>
+  .thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .thumbs :global(div) { position: relative; width: 74px; height: 74px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); cursor: grab; background: var(--sunk); }
+  .thumbs :global(div.drag) { opacity: .4; }
+  .thumbs :global(img) { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .thumbs :global(button) { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border-radius: 6px; border: 0; background: rgb(0 0 0 / .6); color: #fff; cursor: pointer; line-height: 1; }
+  .thumbs :global(.add) { display: grid; place-items: center; font-size: 26px; color: var(--ink-3); cursor: pointer; border-style: dashed; }
+</style>
+<script>
+  import { $, $$, seg, persist } from '../lib/ui';
+  import { imageInput, loadCanvas, wireExport, newCanvas } from '../lib/img';
+  type It = { c: HTMLCanvasElement; url: string };
+  let list: It[] = [];
+  const lay = seg($('#st-lay'), (v) => { $('#st-cw').hidden = v !== 'grid'; draw(); });
+  const n = (s: string) => +$<HTMLInputElement>(s).value;
+  persist('stitch', $$<HTMLInputElement>('aside input, aside select'));
+  $$('aside input, aside select').forEach((i) => i.addEventListener('input', draw));
+
+  function render() {
+    if (!list.length) return null;
+    const L = lay.get(), gap = n('#st-g'), eq = $<HTMLInputElement>('#st-eq').checked, al = $<HTMLSelectElement>('#st-al').value, cols = L === 'row' ? list.length : L === 'col' ? 1 : Math.max(1, n('#st-cols'));
+    const rows = Math.ceil(list.length / cols);
+    // target cell size
+    const refH = Math.min(...list.map((i) => i.c.height)), refW = Math.min(...list.map((i) => i.c.width));
+    const sized = list.map(({ c }) => { if (!eq) return { c, w: c.width, h: c.height }; if (L === 'row') return { c, w: (c.width * refH) / c.height, h: refH }; if (L === 'col') return { c, w: refW, h: (c.height * refW) / c.width }; return { c, w: refW, h: refW * (list[0].c.height / list[0].c.width) }; });
+    const colW = Array.from({ length: cols }, (_, ci) => Math.max(...sized.filter((_, i) => i % cols === ci).map((s) => s.w)));
+    const rowH = Array.from({ length: rows }, (_, ri) => Math.max(...sized.slice(ri * cols, ri * cols + cols).map((s) => s.h)));
+    let W = colW.reduce((a, b) => a + b, 0) + gap * (cols + 1), H = rowH.reduce((a, b) => a + b, 0) + gap * (rows + 1);
+    const mx = n('#st-m'), k = mx && W > mx ? mx / W : 1; W *= k; H *= k;
+    const out = newCanvas(W, H), x = out.getContext('2d')!;
+    if (!$<HTMLInputElement>('#st-bgt').checked) { x.fillStyle = $<HTMLInputElement>('#st-bg').value; x.fillRect(0, 0, W, H); }
+    x.scale(k, k); x.imageSmoothingQuality = 'high';
+    let y = gap;
+    for (let r = 0; r < rows; r++) {
+      let xx = gap;
+      for (let c = 0; c < cols; c++) {
+        const s = sized[r * cols + c]; if (!s) break;
+        const f = (free: number) => (al === 'start' ? 0 : al === 'end' ? free : free / 2);
+        if (eq && L === 'grid') { // cover the cell
+          const cw = colW[c], ch = rowH[r], sc = Math.max(cw / s.c.width, ch / s.c.height), sw = cw / sc, sh = ch / sc;
+          x.save(); x.beginPath(); x.roundRect(xx, y, cw, ch, n('#st-r')); x.clip(); x.drawImage(s.c, (s.c.width - sw) / 2, (s.c.height - sh) / 2, sw, sh, xx, y, cw, ch); x.restore();
+        } else { x.save(); const ox = xx + f(colW[c] - s.w), oy = y + f(rowH[r] - s.h); x.beginPath(); x.roundRect(ox, oy, s.w, s.h, n('#st-r')); x.clip(); x.drawImage(s.c, ox, oy, s.w, s.h); x.restore(); }
+        xx += colW[c] + gap;
+      }
+      y += rowH[r] + gap;
+    }
+    return out;
+  }
+  function draw() {
+    $('#st-gv').textContent = n('#st-g') + ' px'; $('#st-rv').textContent = n('#st-r') + ' px'; $('#st-mv').textContent = n('#st-m') ? n('#st-m') + ' px' : '—';
+    const o = render(); if (!o) return; const c = $<HTMLCanvasElement>('#st-c'); c.width = o.width; c.height = o.height; c.getContext('2d')!.drawImage(o, 0, 0);
+  }
+  let dragI = -1;
+  function thumbs() {
+    const box = $('#st-list'); box.innerHTML = '';
+    list.forEach((it, i) => {
+      const d = document.createElement('div'); d.draggable = true; d.innerHTML = `<img src="${it.url}" alt=""><button type="button" aria-label="×">×</button>`;
+      d.querySelector('button')!.onclick = () => { list.splice(i, 1); thumbs(); draw(); };
+      d.addEventListener('dragstart', () => { dragI = i; d.classList.add('drag'); });
+      d.addEventListener('dragend', () => d.classList.remove('drag'));
+      d.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); });
+      d.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (dragI < 0 || dragI === i) return; const [m] = list.splice(dragI, 1); list.splice(i, 0, m); dragI = -1; thumbs(); draw(); });
+      box.append(d);
+    });
+    const add = document.createElement('div'); add.className = 'add'; add.textContent = '+'; add.onclick = () => $<HTMLInputElement>('#st-file').click(); box.append(add);
+  }
+  imageInput($('#st-drop'), $<HTMLInputElement>('#st-file'), async (fs) => {
+    for (const f of fs) { const c = await loadCanvas(f, 4000); list.push({ c, url: c.toDataURL('image/jpeg', .6) }); }
+    $('#st-drop').hidden = true; $('#st-work').hidden = false; thumbs(); draw();
+  });
+  wireExport($('#st-x'), render, () => 'fabrictd-collage');
+</script>

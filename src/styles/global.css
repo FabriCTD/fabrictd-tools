@@ -91,7 +91,7 @@ label, .label {
 }
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 
-input[type='text'], input[type='number'], input[type='url'], input[type='email'], input[type='tel'],
+input:not([type]), input[type='text'], input[type='number'], input[type='url'], input[type='email'], input[type='tel'],
 input[type='password'], input[type='search'], input[type='datetime-local'], input[type='date'], input[type='time'],
 select, textarea {
   width: 100%;

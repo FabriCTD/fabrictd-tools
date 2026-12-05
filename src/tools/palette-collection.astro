@@ -1,0 +1,118 @@
+---
+import type { Lang } from '../i18n';
+import { href } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+const gen = href(lang, 'palette-generator');
+const tags: [string, string, string][] = [
+  ['all', 'Todas', 'All'], ['pastel', 'Pastel', 'Pastel'], ['vivid', 'Vivas', 'Vivid'], ['earth', 'Tierra', 'Earthy'], ['dark', 'Oscuras', 'Dark'],
+  ['nature', 'Naturaleza', 'Nature'], ['retro', 'Retro', 'Retro'], ['mono', 'Monocromo', 'Mono'], ['ui', 'Interfaz', 'UI'], ['warm', 'Cálidas', 'Warm'], ['cool', 'Frías', 'Cool'],
+];
+---
+<div class="tool" data-gen={gen}>
+  <div class="row">
+    <input type="search" id="pc-q" placeholder={L('Buscar por nombre o color (ej.: mar, #1e3a5f)…', 'Search by name or colour (e.g. ocean, #1e3a5f)…')} aria-label={L('Buscar', 'Search')} style="flex:1;min-width:220px" />
+    <label class="chk"><input type="checkbox" id="pc-fav" /> {L('Solo favoritas', 'Favourites only')}</label>
+  </div>
+  <div class="chips" id="pc-tags" role="tablist">{tags.map(([k, a, b], i) => <button type="button" data-t={k} aria-pressed={i === 0 ? 'true' : 'false'}>{L(a, b)}</button>)}</div>
+  <p class="hint" id="pc-n"></p>
+  <div class="grid" id="pc-grid"></div>
+  <p class="hint">{L('Clic en un color para copiarlo. Las paletas son originales y de uso libre.', 'Click a colour to copy it. Palettes are original and free to use.')}</p>
+</div>
+<style>
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); flex-direction: row; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: 500 13px var(--sans); cursor: pointer; }
+  .chips button[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+  .grid :global(.p) { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); display: grid; }
+  .grid :global(.sw) { display: flex; height: 112px; }
+  .grid :global(.sw button) { flex: 1; border: 0; cursor: pointer; display: grid; align-items: end; justify-items: center; padding-bottom: 6px; font: 10px var(--mono); color: transparent; transition: flex .18s, color .18s; }
+  .grid :global(.sw button:hover), .grid :global(.sw button:focus-visible) { flex: 1.8; color: var(--fg); }
+  .grid :global(.meta) { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; }
+  .grid :global(.meta b) { flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid :global(.meta button), .grid :global(.meta a) { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; }
+  .grid :global(.meta button:hover), .grid :global(.meta a:hover) { background: var(--bg); color: var(--ink); }
+  .grid :global(.meta .fav[aria-pressed='true']) { color: #e5484d; }
+  .grid :global(svg) { width: 16px; height: 16px; }
+</style>
+<script>
+  import { $, $$, copy, tr } from '../lib/ui';
+  import { parse, deltaE, contrast, type RGB } from '../lib/color';
+  // [es, en, tags, colours]: hand-picked, original.
+  const P: [string, string, string, string][] = [
+    ['Atardecer en la ruta', 'Highway sunset', 'warm vivid', 'ff6a33 ff9f43 ffd166 ef476f 3d2c8d'],
+    ['Mar del sur', 'Southern sea', 'cool nature', '03256c 2541b2 1768ac 06bee1 e0fbfc'],
+    ['Yerba y mate', 'Yerba & gourd', 'earth nature', '2d3a1f 556b2f 8a9a5b c5b358 efe6c8'],
+    ['Malvón', 'Geranium', 'vivid warm', 'b5179e 7209b7 f72585 ff8fab ffe5ec'],
+    ['Niebla', 'Fog', 'mono cool ui', '0f172a 334155 64748b cbd5e1 f1f5f9'],
+    ['Helado de pistacho', 'Pistachio gelato', 'pastel', 'f6f7d7 d8f3dc b7e4c7 95d5b2 74c69d'],
+    ['Durazno', 'Peach', 'pastel warm', 'fff1e6 fde2e4 fad2e1 ffd6a5 ffadad'],
+    ['Lavanda', 'Lavender', 'pastel cool', 'f3e8ff e9d5ff d8b4fe c4b5fd a5b4fc'],
+    ['Cuero y bronce', 'Leather & brass', 'earth warm retro', '3e2723 6d4c41 a1887f d7a86e f2d0a4'],
+    ['Patagonia', 'Patagonia', 'cool nature', '1b3a4b 3f6e8c 9ec1cf e8eef2 c9a66b'],
+    ['Neón de madrugada', 'Late-night neon', 'dark vivid', '0b0b1a 2b0548 f20089 00f5d4 fee440'],
+    ['Terracota', 'Terracotta', 'earth warm', '6b2d17 a0442c d06b48 e8a87c f4dcc4'],
+    ['Bosque húmedo', 'Rainforest', 'nature dark', '081c15 1b4332 2d6a4f 40916c 95d5b2'],
+    ['Setentas', 'Seventies', 'retro warm', 'f4a259 bc4b51 5b8e7d 8cb369 f4e285'],
+    ['Diner', 'Diner', 'retro vivid', 'e63946 f1faee a8dadc 457b9d 1d3557'],
+    ['Papel kraft', 'Kraft paper', 'earth mono', 'd6c3a3 c2a878 a68a64 7f5539 582f0e'],
+    ['Interfaz índigo', 'Indigo UI', 'ui cool', '1e1b4b 4338ca 6366f1 a5b4fc eef2ff'],
+    ['Interfaz esmeralda', 'Emerald UI', 'ui nature', '022c22 047857 10b981 6ee7b7 ecfdf5'],
+    ['Interfaz ámbar', 'Amber UI', 'ui warm', '451a03 b45309 f59e0b fcd34d fffbeb'],
+    ['Grafito y naranja', 'Graphite & orange', 'ui dark', '141413 2b2b29 52524e ff6a33 f4f4f0'],
+    ['Escala de grises', 'Greyscale', 'mono', '111111 3a3a3a 707070 b0b0b0 eeeeee'],
+    ['Azul medianoche', 'Midnight blue', 'dark cool mono', '020617 0b1d3a 13315c 1d4e89 7aa5d8'],
+    ['Cereza', 'Cherry', 'vivid warm', '3a0310 7a0b24 b5173a e4405f ffc2cc'],
+    ['Limonada', 'Lemonade', 'pastel warm', 'fffbe6 fff3b0 ffe066 f9c74f f9844a'],
+    ['Algodón de azúcar', 'Cotton candy', 'pastel', 'cdb4db ffc8dd ffafcc bde0fe a2d2ff'],
+    ['Desierto', 'Desert', 'earth warm', 'edc9a3 dda15e bc6c25 7f4f24 3a2a1a'],
+    ['Glaciar', 'Glacier', 'cool pastel', 'f0fbff d0f0fd a9def9 6cc3e8 2f8fc4'],
+    ['Viñedo', 'Vineyard', 'dark warm', '2e0f1f 5c1a33 8e2c48 c06c84 f0c9d4'],
+    ['Oliva', 'Olive grove', 'earth nature', '3b3d1f 606c38 a3a380 d6ce93 efebce'],
+    ['Pop', 'Pop', 'vivid', 'ff006e fb5607 ffbe0b 3a86ff 8338ec'],
+    ['Arcade', 'Arcade', 'retro vivid dark', '1a1c2c 5d275d b13e53 ef7d57 ffcd75'],
+    ['Primavera', 'Spring', 'pastel nature', 'f8f4e3 d4e09b f6c28b e5989b b5838d'],
+    ['Otoño', 'Autumn', 'warm earth', '582f0e 7f4f24 936639 a68a64 c2c5aa'],
+    ['Océano profundo', 'Deep ocean', 'dark cool nature', '001219 005f73 0a9396 94d2bd e9d8a6'],
+    ['Coral', 'Coral reef', 'vivid warm nature', 'ff7f50 ff9e7a ffd3b6 2ec4b6 011627'],
+    ['Pizarra', 'Slate', 'mono ui dark', '18181b 27272a 3f3f46 71717a d4d4d8'],
+    ['Menta', 'Mint', 'pastel cool', 'effaf6 c9f2e3 99e2c8 5fc9a4 2a9d78'],
+    ['Pinar', 'Pine', 'nature dark', '1f2d1c 2f4a2a 4f6f44 8aa37a d6e2c9'],
+    ['Café con leche', 'Café au lait', 'earth warm mono', '3c2a21 6b4f3f a07c62 d5bda4 f3ead8'],
+    ['Synthwave', 'Synthwave', 'retro dark vivid', '240046 5a189a 9d4edd ff6d00 ffd60a'],
+    ['Polaroid', 'Polaroid', 'retro pastel', 'f2e9e4 c9ada7 9a8c98 4a4e69 22223b'],
+    ['Cítricos', 'Citrus', 'vivid warm', 'ffba08 faa307 f48c06 e85d04 9d0208'],
+    ['Hortensia', 'Hydrangea', 'cool pastel', 'e7ecff c7d2fe 9fb3f5 7b8fe0 5662c9'],
+    ['Arena y mar', 'Sand & sea', 'nature cool', 'f4e9d8 e3c9a0 6fb3b8 388087 1f4e5f'],
+    ['Tinta', 'Ink', 'dark mono', '000000 14213d 2b3a55 e5e5e5 fca311'],
+    ['Interfaz rosa', 'Rose UI', 'ui warm', '4c0519 be123c f43f5e fda4af fff1f2'],
+    ['Interfaz cielo', 'Sky UI', 'ui cool', '082f49 0369a1 0ea5e9 7dd3fc f0f9ff'],
+    ['Musgo', 'Moss', 'nature earth', '283618 606c38 dda15e bc6c25 fefae0'],
+  ];
+  const FK = 'ftd:pal-fav', favs = new Set<string>(JSON.parse(localStorage.getItem(FK) || '[]'));
+  const gen = (document.querySelector('.tool') as HTMLElement).dataset.gen!;
+  let tag = 'all';
+  const icon = { copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.2 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.8 1.4-1.7 3-2.8 5-2.8 3.6 0 6 3.7 4.5 7.3C19.5 16.4 12 21 12 21z"/></svg>', open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>' };
+  function render() {
+    const q = $<HTMLInputElement>('#pc-q').value.trim().toLowerCase(), qc = parse(q) as RGB | null, onlyFav = $<HTMLInputElement>('#pc-fav').checked;
+    const list = P.filter(([a, b, t, cs]) => (tag === 'all' || t.split(' ').includes(tag)) && (!onlyFav || favs.has(cs))
+      && (!q || (qc ? cs.split(' ').some((h) => deltaE(parse("#" + h)!, qc) < 7) : (a + ' ' + b + ' ' + t).toLowerCase().includes(q))));
+    $('#pc-n').textContent = tr(`${list.length} paletas`, `${list.length} palettes`);
+    $('#pc-grid').innerHTML = list.map(([a, b, , cs]) => {
+      const hs = cs.split(' ');
+      return `<div class="p"><div class="sw">${hs.map((h) => { const c = parse('#' + h)!; return `<button type="button" data-h="#${h}" title="#${h}" style="background:#${h};--fg:${contrast(c, [1, 1, 1]) >= contrast(c, [0, 0, 0]) ? '#fff' : '#111'}">#${h}</button>`; }).join('')}</div>
+        <div class="meta"><b>${tr(a, b)}</b><button type="button" class="fav" data-fav="${cs}" aria-pressed="${favs.has(cs)}" aria-label="${tr('Favorita', 'Favourite')}" title="${tr('Favorita', 'Favourite')}">${icon.heart}</button><button type="button" data-all="${cs}" aria-label="${tr('Copiar todos', 'Copy all')}" title="${tr('Copiar todos', 'Copy all')}">${icon.copy}</button><a href="${gen}#${hs.join('-')}" aria-label="${tr('Abrir en el generador', 'Open in generator')}" title="${tr('Abrir en el generador', 'Open in generator')}">${icon.open}</a></div></div>`;
+    }).join('') || `<p class="hint">${tr('Nada por acá.', 'Nothing here.')}</p>`;
+  }
+  $('#pc-grid').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement, h = t.closest<HTMLElement>('[data-h]'), all = t.closest<HTMLElement>('[data-all]'), f = t.closest<HTMLElement>('[data-fav]');
+    if (h) copy(h.dataset.h!);
+    else if (all) copy(all.dataset.all!.split(' ').map((x) => '#' + x).join(', '));
+    else if (f) { const k = f.dataset.fav!; favs.has(k) ? favs.delete(k) : favs.add(k); localStorage.setItem(FK, JSON.stringify([...favs])); f.setAttribute('aria-pressed', String(favs.has(k))); if ($<HTMLInputElement>('#pc-fav').checked) render(); }
+  });
+  $('#pc-tags').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-t]'); if (!b) return; tag = b.dataset.t!; $$('#pc-tags button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); });
+  $('#pc-q').addEventListener('input', render); $('#pc-fav').addEventListener('change', render);
+  render();
+</script>

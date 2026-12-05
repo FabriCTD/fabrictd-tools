@@ -1,0 +1,138 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="hero" id="ca-hero">
+    <input type="color" id="ca-pick" value="#ff6a33" aria-label={L('Elegir color', 'Pick colour')} />
+    <div class="hin">
+      <input id="ca-in" class="mono" value="#ff6a33" spellcheck="false" autocomplete="off" placeholder="#ff6a33, rgb(…), oklch(…), tomato" aria-label={L('Color', 'Colour')} />
+      <span id="ca-name"></span>
+    </div>
+    <button class="btn sm" type="button" id="ca-rand">{L('Al azar', 'Random')}</button>
+    <button class="btn sm" type="button" id="ca-link">{L('Copiar enlace', 'Copy link')}</button>
+  </div>
+  <p class="err" id="ca-err"></p>
+
+  <section><h3 class="h">{L('Formatos', 'Formats')}</h3><div class="fmts" id="ca-fmts"></div></section>
+
+  <div class="grid2">
+    <section class="panel"><h3 class="h">{L('Propiedades', 'Properties')}</h3><dl class="kv" id="ca-props"></dl></section>
+    <section class="panel"><h3 class="h">{L('Contraste', 'Contrast')}</h3><div class="ct" id="ca-ct"></div></section>
+  </div>
+
+  <section><h3 class="h">{L('Escala 50–950', '50–950 scale')}</h3><div class="strip" id="ca-scale"></div></section>
+  <section><h3 class="h">{L('Tintes, sombras y tonos', 'Tints, shades and tones')}</h3><div class="rows" id="ca-tints"></div></section>
+  <section><h3 class="h">{L('Armonías', 'Harmonies')}</h3><div class="harm" id="ca-harm"></div></section>
+  <section><h3 class="h">{L('Cómo lo ven otras personas', 'How others see it')}</h3><div class="cvd" id="ca-cvd"></div></section>
+  <section><h3 class="h">{L('Nombres CSS parecidos', 'Similar CSS names')}</h3><div class="near" id="ca-near"></div></section>
+  <section class="panel"><h3 class="h">CSS</h3><pre class="code mono" id="ca-css"></pre><button class="btn sm" type="button" data-copy="#ca-css">{L('Copiar', 'Copy')}</button></section>
+</div>
+<style>
+  .hero { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 24px; border-radius: 16px; transition: background .15s, color .15s; min-height: 150px; }
+  .hero input[type='color'] { width: 64px; height: 64px; border-radius: 12px; border: 3px solid rgb(255 255 255 / .6); }
+  .hin { flex: 1; min-width: 200px; display: grid; gap: 4px; }
+  .hin input { font: 500 22px var(--mono) !important; background: rgb(255 255 255 / .88) !important; color: #111 !important; border: 0 !important; }
+  .hin span { font-size: 13px; opacity: .85; padding-left: 2px; }
+  .hero .btn { background: rgb(255 255 255 / .88); color: #111; border-color: transparent; }
+  section { display: grid; gap: 10px; }
+  .h { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .fmts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+  .fmts :global(button) { display: grid; gap: 2px; text-align: left; padding: 10px 13px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+  .fmts :global(button:hover) { border-color: var(--accent); }
+  .fmts :global(small) { font-size: 11px; color: var(--ink-3); font-weight: 600; letter-spacing: .05em; }
+  .fmts :global(code) { font: 13.5px var(--mono); overflow-wrap: anywhere; }
+  .kv { grid-template-columns: max-content 1fr; }
+  .ct { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ct :global(div) { padding: 14px; border-radius: 10px; display: grid; gap: 3px; font-size: 12.5px; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .2); }
+  .ct :global(b) { font-size: 22px; } .ct :global(em) { font-style: normal; font-size: 15px; font-weight: 600; }
+  .strip { display: grid; grid-template-columns: repeat(11, 1fr); border-radius: 10px; overflow: hidden; }
+  .strip :global(button), .rows :global(button), .harm :global(button) { border: 0; cursor: pointer; font: 10px var(--mono); padding: 0 0 5px; display: grid; align-items: end; justify-items: center; }
+  .strip :global(button) { aspect-ratio: 1 / 1.5; }
+  .strip :global(button.on) { outline: 2px solid var(--ink); outline-offset: -4px; border-radius: 4px; }
+  .rows { display: grid; gap: 6px; } .rows :global(.r) { display: grid; grid-template-columns: 72px repeat(10, 1fr); align-items: center; gap: 0; }
+  .rows :global(.r > span) { font-size: 12px; color: var(--ink-2); } .rows :global(button) { height: 40px; }
+  .rows :global(.r button:nth-child(2)) { border-radius: 8px 0 0 8px; } .rows :global(.r button:last-child) { border-radius: 0 8px 8px 0; }
+  .harm { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+  .harm :global(.hb) { display: grid; gap: 6px; } .harm :global(.hb > span) { font-size: 12.5px; color: var(--ink-2); }
+  .harm :global(.sw) { display: flex; height: 52px; border-radius: 10px; overflow: hidden; } .harm :global(.sw button) { flex: 1; }
+  .cvd { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+  .cvd :global(div) { display: grid; gap: 4px; font-size: 12px; color: var(--ink-2); } .cvd :global(i) { height: 54px; border-radius: 10px; display: block; }
+  .near { display: flex; flex-wrap: wrap; gap: 6px; }
+  .near :global(button) { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 12.5px var(--sans); cursor: pointer; }
+  .near :global(button i) { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .3); }
+  .near :global(button small) { color: var(--ink-3); font-family: var(--mono); }
+  .code { margin: 0 0 8px; white-space: pre-wrap; font-size: 13px; }
+  @media (max-width: 600px) { .strip { grid-template-columns: repeat(6, 1fr); } .rows :global(.r) { grid-template-columns: repeat(10, 1fr); } .rows :global(.r > span) { grid-column: 1 / -1; } .ct { grid-template-columns: 1fr; } }
+</style>
+<script>
+  import { $, copy, tr, wireCopy } from '../lib/ui';
+  import { parse, formats, toHex, rgbToOklch, rgbToHsl, oklchFit, contrast, apca, luminance, simulate, nearestName, cssNames, deltaE, scale, hslToRgb, type RGB } from '../lib/color';
+  const inp = $<HTMLInputElement>('#ca-in'), pick = $<HTMLInputElement>('#ca-pick');
+  const ink = (c: RGB) => (contrast(c, [1, 1, 1]) >= contrast(c, [0, 0, 0]) ? '#fff' : '#111');
+  const btn = (c: RGB, label = toHex(c)) => `<button type="button" data-h="${toHex(c)}" title="${toHex(c)}" style="background:${toHex(c)};color:${ink(c)}">${label}</button>`;
+  const mix = (a: RGB, b: RGB, t: number) => a.map((v, i) => v + (b[i] - v) * t) as RGB;
+  const hueName = (h: number, C: number) => {
+    if (C < .02) return tr('neutro', 'neutral');
+    const n: [number, string, string][] = [[20, 'rosa', 'pink'], [45, 'rojo', 'red'], [70, 'naranja', 'orange'], [100, 'amarillo', 'yellow'], [135, 'lima', 'lime'], [165, 'verde', 'green'], [200, 'turquesa', 'teal'], [235, 'cian', 'cyan'], [275, 'azul', 'blue'], [310, 'violeta', 'violet'], [345, 'magenta', 'magenta'], [361, 'rosa', 'pink']];
+    const x = n.find(([d]) => h < d)!; return tr(x[1], x[2]);
+  };
+  function run(push = true) {
+    const c = parse(inp.value.trim());
+    $('#ca-err').textContent = c ? '' : tr('No reconozco ese color.', "That colour isn't recognised.");
+    if (!c) return;
+    const hex = toHex(c), f = formats(c), [Lk, Ck, Hk] = rgbToOklch(c), [hh, ss, ll] = rgbToHsl(c), [nm, nd] = nearestName(c);
+    pick.value = hex; $('#ca-hero').style.background = hex; $('#ca-hero').style.color = ink(c);
+    $('#ca-name').textContent = (nd < 1.5 ? nm : `≈ ${nm}`) + ' · ' + hueName(Hk, Ck);
+    if (push) history.replaceState(null, '', '#' + hex.slice(1));
+    $('#ca-fmts').innerHTML = Object.entries(f).map(([k, v]) => `<button type="button" data-c="${v}"><small>${k}</small><code>${v}</code></button>`).join('')
+      + `<button type="button" data-c="${Math.round(c[0] * 255) << 16 | Math.round(c[1] * 255) << 8 | Math.round(c[2] * 255)}"><small>${tr('DECIMAL', 'DECIMAL')}</small><code>${(Math.round(c[0] * 255) << 16 | Math.round(c[1] * 255) << 8 | Math.round(c[2] * 255))}</code></button>`
+      + `<button type="button" data-c="0x${hex.slice(1).toUpperCase()}"><small>0x</small><code>0x${hex.slice(1).toUpperCase()}</code></button>`;
+    const temp = Hk > 70 && Hk < 250 ? (Hk < 160 ? tr('neutra / fresca', 'neutral / cool') : tr('fría', 'cool')) : tr('cálida', 'warm');
+    const safe = toHex(c.map((v) => Math.round(v * 5) / 5) as RGB);
+    $('#ca-props').innerHTML = [
+      [tr('Nombre CSS', 'CSS name'), nd < 1.5 ? `${nm}` : `${tr('cerca de', 'close to')} ${nm} (ΔE ${nd.toFixed(1)})`],
+      [tr('Familia', 'Family'), hueName(Hk, Ck)],
+      [tr('Temperatura', 'Temperature'), Ck < .02 ? '—' : temp],
+      [tr('Luminosidad percibida', 'Perceived lightness'), `${(Lk * 100).toFixed(1)}% ${Lk > .6 ? tr('(claro)', '(light)') : Lk < .4 ? tr('(oscuro)', '(dark)') : tr('(medio)', '(mid)')}`],
+      [tr('Croma', 'Chroma'), `${Ck.toFixed(3)} ${Ck < .04 ? tr('(apagado)', '(muted)') : Ck > .15 ? tr('(vivo)', '(vivid)') : ''}`],
+      [tr('Saturación HSL', 'HSL saturation'), `${Math.round(ss * 100)}%`],
+      [tr('Luminancia relativa', 'Relative luminance'), luminance(c).toFixed(4)],
+      [tr('Web-safe más cercano', 'Nearest web-safe'), `<a href="#${safe.slice(1)}">${safe}</a>`],
+      [tr('Complementario', 'Complement'), `<a href="#${toHex(oklchFit(Lk, Ck, (Hk + 180) % 360)).slice(1)}">${toHex(oklchFit(Lk, Ck, (Hk + 180) % 360))}</a>`],
+    ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    const W: RGB = [1, 1, 1], B: RGB = [0, 0, 0];
+    const cell = (bg: RGB, fg: RGB, label: string) => { const r = contrast(fg, bg), a = Math.abs(apca(fg, bg)); return `<div style="background:${toHex(bg)};color:${toHex(fg)}"><span>${label}</span><b>${r.toFixed(2)}:1</b><em>Aa ${tr('Texto', 'Text')}</em><span>${r >= 7 ? 'AAA' : r >= 4.5 ? 'AA' : r >= 3 ? tr('AA grande', 'AA large') : tr('No pasa', 'Fails')} · APCA Lc ${a.toFixed(0)}</span></div>`; };
+    $('#ca-ct').innerHTML = cell(c, W, tr('Texto blanco', 'White text')) + cell(c, B, tr('Texto negro', 'Black text')) + cell(W, c, tr('Sobre blanco', 'On white')) + cell(B, c, tr('Sobre negro', 'On black'));
+    const sc = scale(c); let near = 0, bd = 1e9; sc.forEach((s, i) => { const d = deltaE(s.rgb, c); if (d < bd) { bd = d; near = i; } });
+    $('#ca-scale').innerHTML = sc.map((s, i) => btn(s.rgb, String(s.step)).replace('<button', `<button${i === near ? ' class="on"' : ''}`)).join('');
+    const steps = Array.from({ length: 10 }, (_, i) => (i + 1) / 11), gray: RGB = [.5, .5, .5];
+    $('#ca-tints').innerHTML = ([[tr('Tintes', 'Tints'), W], [tr('Sombras', 'Shades'), B], [tr('Tonos', 'Tones'), gray]] as [string, RGB][]).map(([n, to]) => `<div class="r"><span>${n}</span>${steps.map((t) => btn(mix(c, to, t), '')).join('')}</div>`).join('');
+    const rot = (d: number, l = Lk, ch = Ck) => oklchFit(l, ch, (Hk + d + 360) % 360);
+    const H: [string, string, RGB[]][] = [
+      ['Complementario', 'Complementary', [c, rot(180)]], ['Complementario dividido', 'Split complementary', [rot(-150), c, rot(150)]],
+      ['Análogos', 'Analogous', [rot(-30), c, rot(30)]], ['Tríada', 'Triadic', [c, rot(120), rot(240)]], ['Tétrada', 'Tetradic', [c, rot(90), rot(180), rot(270)]],
+      ['Monocromático', 'Monochromatic', [.3, .45, Lk, .75, .9].map((l) => oklchFit(l, Ck, Hk))],
+    ];
+    $('#ca-harm').innerHTML = H.map(([a, b, cs]) => `<div class="hb"><span>${tr(a, b)}</span><div class="sw">${cs.map((x) => btn(x, '')).join('')}</div></div>`).join('');
+    const V: [string, string, string, string][] = [['none', 'Visión típica', 'Typical vision', ''], ['protanopia', 'Protanopía', 'Protanopia', ''], ['deuteranopia', 'Deuteranopía', 'Deuteranopia', ''], ['tritanopia', 'Tritanopía', 'Tritanopia', ''], ['achromatopsia', 'Acromatopsia', 'Achromatopsia', '']];
+    $('#ca-cvd').innerHTML = V.map(([k, a, b]) => { const s = k === 'none' ? c : simulate(c, k, 1); return `<div><i style="background:${toHex(s)}"></i>${tr(a, b)} <span class="mono">${toHex(s)}</span></div>`; }).join('');
+    $('#ca-near').innerHTML = cssNames.map(([n, v]) => [n, v, deltaE(c, v)] as const).sort((a, b) => a[2] - b[2]).slice(0, 8)
+      .map(([n, v, d]) => `<button type="button" data-h="${toHex(v)}"><i style="background:${toHex(v)}"></i>${n} <small>ΔE ${d.toFixed(1)}</small></button>`).join('');
+    $('#ca-css').textContent = `:root {\n  --color: ${hex};\n  --color-oklch: ${f.OKLCH};\n  --color-rgb: ${f.RGB.slice(4, -1)};\n  --color-contrast: ${ink(c) === '#fff' ? '#ffffff' : '#111111'};\n}\n\n/* ${tr('Escala', 'Scale')} */\n:root {\n${sc.map((s) => `  --color-${s.step}: ${toHex(s.rgb)};`).join('\n')}\n}`;
+  }
+  inp.addEventListener('input', () => run());
+  pick.addEventListener('input', () => { inp.value = pick.value; run(); });
+  document.querySelector('.tool')!.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement, h = t.closest<HTMLElement>('[data-h]'), cc = t.closest<HTMLElement>('[data-c]');
+    if (cc) copy(cc.dataset.c!);
+    else if (h) { if ((e as MouseEvent).shiftKey) copy(h.dataset.h!); else { inp.value = h.dataset.h!; run(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }
+  });
+  $('#ca-rand').addEventListener('click', () => { inp.value = toHex(hslToRgb(Math.random() * 360, .45 + Math.random() * .5, .35 + Math.random() * .35)); run(); });
+  $('#ca-link').addEventListener('click', () => copy(location.href));
+  window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h) { inp.value = parse('#' + h) ? '#' + h : decodeURIComponent(h); run(false); } });
+  const h0 = location.hash.slice(1); if (h0) inp.value = parse('#' + h0) ? '#' + h0 : decodeURIComponent(h0);
+  wireCopy(); run(!!h0);
+</script>

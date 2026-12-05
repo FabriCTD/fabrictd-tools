@@ -22,17 +22,17 @@ const L = (a: string, b: string) => (lang === 'es' ? a : b);
 <style>
   kbd { font: 11px var(--mono); padding: 1px 5px; border-radius: 4px; background: rgb(255 255 255 / .18); margin-left: 6px; }
   .pal { display: flex; height: min(56vh, 460px); border-radius: 14px; overflow: hidden; }
-  .pal :global(.col) { flex: 1; position: relative; display: grid; align-content: end; justify-items: center; gap: 6px; padding: 18px 6px; transition: flex .2s; }
+  .pal :global(.col) { flex: 1; min-width: 0; position: relative; display: grid; align-content: end; justify-items: center; gap: 6px; padding: 18px 6px; transition: flex .2s; }
   .pal :global(.col:hover) { flex: 1.25; }
   .pal :global(.col input[type=text]) { width: 100%; max-width: 110px; text-align: center; background: transparent !important; border: 0 !important; font: 600 15px var(--mono); color: inherit; text-transform: uppercase; box-shadow: none !important; }
   .pal :global(.col .nm) { font-size: 11.5px; opacity: .75; }
-  .pal :global(.tools) { display: flex; gap: 2px; opacity: 0; transition: opacity .15s; }
+  .pal :global(.tools) { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; gap: 2px; opacity: 0; transition: opacity .15s; }
   .pal :global(.col:hover .tools), .pal :global(.col:focus-within .tools), .pal :global(.col.locked .tools) { opacity: 1; }
   .pal :global(.tools button), .pal :global(.tools label) { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; position: relative; }
   .pal :global(.tools button:hover), .pal :global(.tools label:hover) { background: rgb(127 127 127 / .2); }
   .pal :global(.tools input[type=color]) { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .pal :global(svg) { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  @media (max-width: 640px) { .pal { flex-direction: column; height: auto; } .pal :global(.col) { min-height: 76px; grid-auto-flow: column; justify-content: space-between; align-items: center; } .pal :global(.tools) { opacity: 1; } }
+  @media (max-width: 760px) { .pal { flex-direction: column; height: auto; } .pal :global(.col) { min-height: 76px; grid-auto-flow: column; justify-content: space-between; align-items: center; } .pal :global(.tools) { opacity: 1; } }
   pre { white-space: pre; overflow: auto; font-size: 12.5px; }
 </style>
 <script>

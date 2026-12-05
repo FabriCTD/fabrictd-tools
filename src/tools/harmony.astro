@@ -67,7 +67,7 @@ const L = (a: string, b: string) => (lang === 'es' ? a : b);
     const cs = build(c, active, sp), pts = cs.map((x) => { const h = active === 'mono' || active === 'shade' ? hueOf(c, sp) : hueOf(x, sp), a = (h / 360) * Math.PI * 2 - Math.PI / 2; return [Math.cos(a) * 81, Math.sin(a) * 81, x] as const; });
     if (pts.length > 1 && !['mono', 'shade'].includes(active)) s += `<path d="M${pts.map((p) => `${p[0]} ${p[1]}`).join('L')}Z" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".7"/>`;
     s += pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === 0 ? 10 : 8}" fill="${toHex(p[2])}" stroke="#fff" stroke-width="2.5"/>`).join('');
-    s += `<circle r="44" fill="${toHex(c)}"/><text y="4" text-anchor="middle" font-size="11" font-family="ui-monospace" fill="${contrast(c, [1, 1, 1]) > 3 ? '#fff' : '#000'}">${toHex(c)}</text>`;
+    s += `<circle r="44" fill="${toHex(c)}"/><text y="4" text-anchor="middle" style="font:500 11px var(--mono)" fill="${contrast(c, [1, 1, 1]) > 3 ? '#fff' : '#000'}">${toHex(c)}</text>`;
     $('#hm-wheel').innerHTML = s; $('#hm-wheel').style.color = 'var(--ink)';
   }
   $('#hm-list').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-h]'); if (b) copy(b.dataset.h!); });

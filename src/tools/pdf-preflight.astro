@@ -1,0 +1,142 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="pf-drop" tabindex="0" role="button"><strong>{L('Soltá un PDF para revisar', 'Drop a PDF to check')}</strong><span class="hint">{L('Fuentes, resolución real de las imágenes, colores, sangrado y tamaños, antes de mandarlo a imprenta.', 'Fonts, real image resolution, colours, bleed and sizes, before sending it to print.')}</span></div>
+  <input type="file" id="pf-file" accept="application/pdf,.pdf" hidden />
+  <div id="pf-work" class="stack" hidden>
+    <div class="row"><b id="pf-name"></b><span class="spacer"></span><label class="inline">{L('Resolución mínima', 'Minimum resolution')} <select id="pf-min"><option value="300">300 ppp ({L('offset', 'offset')})</option><option value="200">200 ppp ({L('digital', 'digital')})</option><option value="150">150 ppp ({L('gran formato', 'large format')})</option></select></label><button class="btn sm" type="button" id="pf-json">{L('Exportar informe', 'Export report')}</button><button class="btn sm ghost" type="button" id="pf-new">{L('Otro PDF', 'Another PDF')}</button></div>
+    <p class="hint" id="pf-prog"></p>
+    <div class="checks" id="pf-checks"></div>
+    <div class="grid2">
+      <section class="panel"><h3 class="h">{L('Documento', 'Document')}</h3><dl class="kv" id="pf-doc"></dl></section>
+      <section class="panel"><h3 class="h">{L('Páginas', 'Pages')}</h3><div class="tbl" id="pf-pages"></div></section>
+    </div>
+    <section class="panel"><h3 class="h">{L('Fuentes', 'Fonts')}</h3><div class="tbl" id="pf-fonts"></div></section>
+    <section class="panel"><h3 class="h">{L('Imágenes', 'Images')}</h3><div class="tbl" id="pf-imgs"></div></section>
+  </div>
+</div>
+<style>
+  .inline { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+  .h { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .kv { grid-template-columns: max-content 1fr; }
+  .checks { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  .checks :global(div) { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+  .checks :global(i) { grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: #fff; }
+  .checks :global(.ok i) { background: #2f9e44; } .checks :global(.warn i) { background: #e8a10c; } .checks :global(.bad i) { background: #e5484d; } .checks :global(.info i) { background: #64748b; }
+  .checks :global(small) { color: var(--ink-3); font-size: 12px; }
+  .tbl { overflow: auto; max-height: 420px; }
+  .tbl :global(table) { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .tbl :global(th) { text-align: left; font-weight: 600; color: var(--ink-3); padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+  .tbl :global(td) { padding: 6px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .tbl :global(.b) { color: #e5484d; font-weight: 600; } .tbl :global(.w) { color: #c98a00; font-weight: 600; }
+</style>
+<script>
+  import { $, tr, download, toast, fmtBytes } from '../lib/ui';
+  import { readFile, isPdf, stem, loadLib, openPdf, pdfjs, paperName, ptToMm } from '../lib/pdf';
+  type Img = { page: number; name: string; w: number; h: number; dpi: number; cs: string; bpc: number; filter: string };
+  type Font = { name: string; type: string; embedded: boolean; subset: boolean; pages: Set<number> };
+  let report: any = null, file: File | null = null;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  async function analyse(f: File) {
+    if (!isPdf(f)) return toast(tr('Eso no es un PDF', "That's not a PDF"));
+    file = f; $('#pf-drop').hidden = true; $('#pf-work').hidden = false; $('#pf-name').textContent = f.name; $('#pf-checks').innerHTML = '';
+    try {
+      const bytes = await readFile(f);
+      const { PDFName, PDFDict, PDFArray, PDFRawStream, PDFRef } = await import('pdf-lib');
+      const pdf = await loadLib(bytes), ctx = pdf.context, pages = pdf.getPages();
+      const nm = (v: any) => (v instanceof PDFName ? v.asString().slice(1) : '');
+      const look = (v: any) => (v instanceof PDFRef ? ctx.lookup(v) : v);
+      // ---- pages & boxes
+      const pageRows = pages.map((p, i) => {
+        const mb = p.getMediaBox(), tb = p.node.get(PDFName.of('TrimBox')), bb = p.node.get(PDFName.of('BleedBox')), trim = tb ? p.getTrimBox() : null, bleed = bb ? p.getBleedBox() : null;
+        const bleedMm = trim && bleed ? Math.min(trim.x - bleed.x, trim.y - bleed.y, bleed.x + bleed.width - trim.x - trim.width, bleed.y + bleed.height - trim.y - trim.height) : null;
+        const sz = trim ?? p.getCropBox();
+        return { n: i + 1, size: paperName(sz.width, sz.height), w: ptToMm(sz.width), h: ptToMm(sz.height), media: `${Math.round(ptToMm(mb.width))}×${Math.round(ptToMm(mb.height))}`, trim: !!trim, bleed: bleedMm === null ? null : ptToMm(bleedMm), rot: p.getRotation().angle };
+      });
+      // ---- fonts (walk page resources, including nested form XObjects)
+      const fonts = new Map<string, Font>(); const csSeen = new Set<string>(); let transparency = false;
+      const walk = (res: any, pi: number, depth = 0) => {
+        res = look(res); if (!(res instanceof PDFDict) || depth > 6) return;
+        const F = look(res.get(PDFName.of('Font')));
+        if (F instanceof PDFDict) for (const [, ref] of F.entries()) {
+          const fd = look(ref); if (!(fd instanceof PDFDict)) continue;
+          let base = nm(fd.get(PDFName.of('BaseFont'))), sub = nm(fd.get(PDFName.of('Subtype'))), desc = look(fd.get(PDFName.of('FontDescriptor')));
+          if (sub === 'Type0') { const df = look((look(fd.get(PDFName.of('DescendantFonts'))) as any)?.get?.(0)); desc = look(df?.get?.(PDFName.of('FontDescriptor'))); sub = 'Type0/' + nm(df?.get?.(PDFName.of('Subtype'))); }
+          const emb = sub === 'Type3' || !!(desc instanceof PDFDict && (desc.get(PDFName.of('FontFile')) || desc.get(PDFName.of('FontFile2')) || desc.get(PDFName.of('FontFile3'))));
+          const key = base + '|' + sub; if (!fonts.has(key)) fonts.set(key, { name: base.replace(/^[A-Z]{6}\+/, '') || '(sin nombre)', type: sub, embedded: emb, subset: /^[A-Z]{6}\+/.test(base), pages: new Set() });
+          fonts.get(key)!.pages.add(pi + 1);
+        }
+        const CS = look(res.get(PDFName.of('ColorSpace'))); if (CS instanceof PDFDict) for (const [, v] of CS.entries()) { const a = look(v); csSeen.add(a instanceof PDFArray ? nm(a.get(0)) : nm(a)); }
+        const GS = look(res.get(PDFName.of('ExtGState'))); if (GS instanceof PDFDict) for (const [, v] of GS.entries()) { const g = look(v) as any; const ca = g?.get?.(PDFName.of('ca'))?.asNumber?.() ?? 1, CA = g?.get?.(PDFName.of('CA'))?.asNumber?.() ?? 1, sm = g?.get?.(PDFName.of('SMask')); if (ca < 1 || CA < 1 || (sm && nm(sm) !== 'None')) transparency = true; }
+        const X = look(res.get(PDFName.of('XObject'))); if (X instanceof PDFDict) for (const [, v] of X.entries()) { const x = look(v); if (x instanceof PDFRawStream && nm(x.dict.get(PDFName.of('Subtype'))) === 'Form') walk(x.dict.get(PDFName.of('Resources')), pi, depth + 1); if (x instanceof PDFRawStream && x.dict.get(PDFName.of('SMask'))) transparency = true; }
+      };
+      pages.forEach((p, i) => walk(p.node.Resources(), i));
+      // ---- images: effective resolution from pdf.js operator lists (tracks the CTM)
+      const lib = await pdfjs(), OPS = lib.OPS as any, doc = await openPdf(bytes), imgs: Img[] = [];
+      const mul = (a: number[], b: number[]) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+      for (let i = 1; i <= doc.numPages; i++) {
+        $('#pf-prog').textContent = tr(`Analizando página ${i} de ${doc.numPages}…`, `Analysing page ${i} of ${doc.numPages}…`);
+        const pg = await doc.getPage(i), ol = await pg.getOperatorList(); let m = [1, 0, 0, 1, 0, 0]; const st: number[][] = [];
+        for (let k = 0; k < ol.fnArray.length; k++) {
+          const fn = ol.fnArray[k], a = ol.argsArray[k];
+          if (fn === OPS.save) st.push(m); else if (fn === OPS.restore) m = st.pop() ?? m; else if (fn === OPS.transform) m = mul(a, m);
+          else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) {
+            const id = typeof a[0] === 'string' ? a[0] : 'inline'; const wpx = a[1] ?? a[0]?.width, hpx = a[2] ?? a[0]?.height;
+            const sw = Math.hypot(m[0], m[1]), sh = Math.hypot(m[2], m[3]); if (!wpx || !sw || !sh) continue;
+            const dpi = Math.min(wpx / (sw / 72), hpx / (sh / 72));
+            imgs.push({ page: i, name: id, w: wpx, h: hpx, dpi, cs: '', bpc: 0, filter: fn === OPS.paintImageMaskXObject ? 'mask' : '' });
+          }
+        }
+      }
+      doc.destroy();
+      // colour spaces & encodings of image XObjects (by matching pixel size; good enough for a report)
+      const xinfo = ctx.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFRawStream && nm(o.dict.get(PDFName.of('Subtype'))) === 'Image').map(([, o]) => {
+        const d = (o as any).dict; let cs = look(d.get(PDFName.of('ColorSpace'))); let csn = cs instanceof PDFArray ? nm(cs.get(0)) : nm(cs);
+        if (csn === 'ICCBased') { const n = (look((cs as any).get(1)) as any)?.dict?.get(PDFName.of('N'))?.asNumber?.(); csn = n === 4 ? 'ICC CMYK' : n === 1 ? 'ICC Gray' : 'ICC RGB'; }
+        if (d.get(PDFName.of('ImageMask'))) csn = 'Mask';
+        const fl = look(d.get(PDFName.of('Filter'))); return { w: d.get(PDFName.of('Width'))?.asNumber?.(), h: d.get(PDFName.of('Height'))?.asNumber?.(), cs: csn || '?', bpc: d.get(PDFName.of('BitsPerComponent'))?.asNumber?.() ?? 1, filter: fl instanceof PDFArray ? fl.asArray().map(nm).join('+') : nm(fl) || '—' };
+      });
+      imgs.forEach((im) => { const x = xinfo.find((x) => x.w === im.w && x.h === im.h); if (x) { im.cs = x.cs; im.bpc = x.bpc; im.filter = im.filter || x.filter; } });
+      xinfo.forEach((x) => csSeen.add(x.cs));
+      const head = new TextDecoder().decode(bytes.slice(0, 16)).match(/%PDF-(\d\.\d)/)?.[1] ?? '?', tail = new TextDecoder('latin1').decode(bytes.slice(-2048));
+      report = { file: f.name, size: f.size, version: head, pages: pageRows, fonts: [...fonts.values()].map((x) => ({ ...x, pages: [...x.pages] })), images: imgs, colorSpaces: [...csSeen].filter(Boolean), transparency, encrypted: /\/Encrypt/.test(tail), title: pdf.getTitle() ?? '', producer: pdf.getProducer() ?? '', creator: pdf.getCreator() ?? '', outputIntent: !!pdf.catalog.get(PDFName.of('OutputIntents')), forms: !!pdf.catalog.get(PDFName.of('AcroForm')) };
+      $('#pf-prog').textContent = ''; render();
+    } catch (e: any) { $('#pf-prog').textContent = ''; toast(e?.message || tr('No se pudo analizar', "Couldn't analyse")); console.error(e); }
+  }
+
+  function render() {
+    if (!report) return; const r = report, min = +$<HTMLSelectElement>('#pf-min').value;
+    const notEmb = r.fonts.filter((f: Font) => !f.embedded), low = r.images.filter((i: Img) => i.filter !== 'mask' && i.dpi < min), veryLow = low.filter((i: Img) => i.dpi < min / 2);
+    const rgb = r.images.filter((i: Img) => /RGB/.test(i.cs)), sizes = new Set(r.pages.map((p: any) => p.size)), noBleed = r.pages.filter((p: any) => !p.bleed || p.bleed < 2.9);
+    const spot = r.colorSpaces.filter((c: string) => /Separation|DeviceN/.test(c));
+    const C: [string, string, string][] = [
+      [notEmb.length ? 'bad' : 'ok', notEmb.length ? tr(`${notEmb.length} fuente(s) sin incrustar`, `${notEmb.length} font(s) not embedded`) : tr('Todas las fuentes incrustadas', 'All fonts embedded'), notEmb.length ? notEmb.map((f: Font) => f.name).join(', ') : tr(`${r.fonts.length} fuentes`, `${r.fonts.length} fonts`)],
+      [veryLow.length ? 'bad' : low.length ? 'warn' : 'ok', low.length ? tr(`${low.length} imagen(es) por debajo de ${min} ppp`, `${low.length} image(s) below ${min} dpi`) : tr(`Imágenes a ${min} ppp o más`, `Images at ${min} dpi or more`), r.images.length ? tr(`Menor: ${Math.round(Math.min(...r.images.filter((i: Img) => i.filter !== 'mask').map((i: Img) => i.dpi), 9999))} ppp`, `Lowest: ${Math.round(Math.min(...r.images.filter((i: Img) => i.filter !== 'mask').map((i: Img) => i.dpi), 9999))} dpi`) : tr('Sin imágenes', 'No images')],
+      [noBleed.length ? 'warn' : 'ok', noBleed.length ? tr('Sin sangrado de 3 mm', 'No 3 mm bleed') : tr('Sangrado de 3 mm o más', 'Bleed of 3 mm or more'), noBleed.length ? tr(`${noBleed.length} de ${r.pages.length} páginas sin BleedBox suficiente`, `${noBleed.length} of ${r.pages.length} pages lack enough BleedBox`) : ''],
+      [rgb.length ? 'warn' : 'ok', rgb.length ? tr(`${rgb.length} imagen(es) en RGB`, `${rgb.length} RGB image(s)`) : tr('Sin imágenes RGB', 'No RGB images'), rgb.length ? tr('La imprenta las convertirá a CMYK; los colores vivos pueden apagarse.', 'The printer will convert them to CMYK; vivid colours may dull.') : ''],
+      [sizes.size > 1 ? 'warn' : 'ok', sizes.size > 1 ? tr('Páginas de distintos tamaños', 'Mixed page sizes') : tr('Todas las páginas del mismo tamaño', 'All pages the same size'), [...sizes].join(' · ')],
+      ['info', r.transparency ? tr('Usa transparencias', 'Uses transparency') : tr('Sin transparencias', 'No transparency'), r.transparency ? tr('Pedí a la imprenta que acepte PDF/X-4 o aplaná antes.', 'Ask the printer whether they accept PDF/X-4, or flatten first.') : ''],
+      ['info', spot.length ? tr('Tintas planas', 'Spot colours') : tr('Sin tintas planas', 'No spot colours'), r.colorSpaces.join(', ')],
+      [r.encrypted ? 'warn' : 'ok', r.encrypted ? tr('Cifrado o con restricciones', 'Encrypted or restricted') : tr('Sin cifrado', 'Not encrypted'), r.outputIntent ? tr('Con perfil de salida (OutputIntent)', 'Has an output profile (OutputIntent)') : tr('Sin perfil de salida', 'No output profile')],
+    ];
+    $('#pf-checks').innerHTML = C.map(([k, t, s]) => `<div class="${k}"><i>${k === 'ok' ? '✓' : k === 'bad' ? '!' : k === 'warn' ? '!' : 'i'}</i><b>${esc(t)}</b><small>${esc(s)}</small></div>`).join('');
+    $('#pf-doc').innerHTML = [[tr('Tamaño', 'Size'), fmtBytes(r.size)], ['PDF', r.version], [tr('Páginas', 'Pages'), r.pages.length], [tr('Título', 'Title'), r.title || '—'], [tr('Creado con', 'Created with'), r.creator || '—'], [tr('Productor', 'Producer'), r.producer || '—'], [tr('Formularios', 'Forms'), r.forms ? tr('Sí', 'Yes') : 'No']].map(([k, v]) => `<dt>${k}</dt><dd>${esc(String(v))}</dd>`).join('');
+    $('#pf-pages').innerHTML = `<table><tr><th>#</th><th>${tr('Tamaño final', 'Trim size')}</th><th>MediaBox</th><th>${tr('Sangrado', 'Bleed')}</th><th>${tr('Rot.', 'Rot.')}</th></tr>${r.pages.map((p: any) => `<tr><td>${p.n}</td><td>${p.size}</td><td>${p.media} mm</td><td class="${!p.bleed || p.bleed < 2.9 ? 'w' : ''}">${p.bleed === null ? '—' : p.bleed.toFixed(1) + ' mm'}</td><td>${p.rot}°</td></tr>`).join('')}</table>`;
+    $('#pf-fonts').innerHTML = r.fonts.length ? `<table><tr><th>${tr('Fuente', 'Font')}</th><th>${tr('Tipo', 'Type')}</th><th>${tr('Incrustada', 'Embedded')}</th><th>${tr('Subconjunto', 'Subset')}</th><th>${tr('Páginas', 'Pages')}</th></tr>${r.fonts.map((f: any) => `<tr><td>${esc(f.name)}</td><td>${f.type}</td><td class="${f.embedded ? '' : 'b'}">${f.embedded ? tr('Sí', 'Yes') : 'No'}</td><td>${f.subset ? tr('Sí', 'Yes') : 'No'}</td><td>${f.pages.length > 6 ? f.pages.length : f.pages.join(', ')}</td></tr>`).join('')}</table>` : `<p class="hint">${tr('Sin fuentes (¿solo imágenes?)', 'No fonts (images only?)')}</p>`;
+    $('#pf-imgs').innerHTML = r.images.length ? `<table><tr><th>${tr('Pág.', 'Page')}</th><th>${tr('Píxeles', 'Pixels')}</th><th>${tr('Resolución efectiva', 'Effective resolution')}</th><th>${tr('Color', 'Colour')}</th><th>${tr('Compresión', 'Compression')}</th></tr>${r.images.map((i: Img) => `<tr><td>${i.page}</td><td>${i.w}×${i.h}</td><td class="${i.filter === 'mask' ? '' : i.dpi < min / 2 ? 'b' : i.dpi < min ? 'w' : ''}">${Math.round(i.dpi)} ppp</td><td>${i.cs || '—'}${i.bpc && i.bpc !== 8 ? ` · ${i.bpc} bit` : ''}</td><td>${i.filter || '—'}</td></tr>`).join('')}</table>` : `<p class="hint">${tr('Sin imágenes', 'No images')}</p>`;
+  }
+  $('#pf-min').addEventListener('change', render);
+  $('#pf-json').addEventListener('click', () => report && download(JSON.stringify(report, null, 2), `${stem(file!.name)}-preflight.json`, 'application/json'));
+  const input = $<HTMLInputElement>('#pf-file'), zone = $('#pf-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.[0]) analyse(input.files[0]); input.value = ''; });
+  $('#pf-new').addEventListener('click', () => input.click());
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files[0]) { e.preventDefault(); zone.classList.remove('over'); analyse(e.dataTransfer.files[0]); } });
+</script>

@@ -105,5 +105,7 @@ const currentCat = tools.find((x) => x.slug === current)?.cat;
   renderFav();
   addEventListener('ftd:fav', renderFav);
   document.querySelectorAll('[data-sb-close]').forEach((el) => el.addEventListener('click', () => document.body.classList.remove('sb-open')));
-  document.querySelector('.sb-items a[aria-current]')?.scrollIntoView({ block: 'center' });
+  // Centre the current tool inside the sidebar only. scrollIntoView() would also scroll the page itself.
+  const curLink = document.querySelector<HTMLElement>('.sb-items a[aria-current]'), nav = document.querySelector<HTMLElement>('.sb-nav');
+  if (curLink && nav) nav.scrollTop = curLink.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop - nav.clientHeight / 2 + curLink.offsetHeight / 2;
 </script>

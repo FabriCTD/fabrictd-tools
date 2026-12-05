@@ -1,0 +1,141 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="ip-drop" tabindex="0" role="button"><strong>{L('Soltá, pegá o elegí imágenes', 'Drop, paste or pick images')}</strong><span class="hint">JPG, PNG, WebP, HEIC, AVIF, GIF, TIFF, SVG…</span></div>
+  <input type="file" id="ip-file" accept="image/*,.heic,.heif,.jxl,.tif,.tiff" multiple hidden />
+  <div class="split2" id="ip-work" hidden>
+    <div class="stack">
+      <div class="row"><span class="hint" id="ip-info"></span><span class="spacer"></span><button class="btn sm" type="button" id="ip-add">{L('Agregar', 'Add')}</button><button class="btn sm" type="button" id="ip-sort">{L('Ordenar por nombre', 'Sort by name')}</button><button class="btn sm ghost" type="button" id="ip-clear">{L('Vaciar', 'Clear')}</button></div>
+      <div class="list" id="ip-list"></div>
+    </div>
+    <aside class="panel stack">
+      <label>{L('Tamaño de página', 'Page size')}<select id="ip-size">
+        <option value="fit">{L('Igual a cada imagen', 'Same as each image')}</option>
+        <option value="A4">A4</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="A5">A5</option><option value="A3">A3</option>
+      </select></label>
+      <div class="row" id="ip-pageopts">
+        <label style="flex:1">{L('Orientación', 'Orientation')}<select id="ip-orient"><option value="auto">{L('Automática', 'Automatic')}</option><option value="p">{L('Vertical', 'Portrait')}</option><option value="l">{L('Horizontal', 'Landscape')}</option></select></label>
+        <label style="flex:1">{L('Ajuste', 'Fit')}<select id="ip-fit"><option value="contain">{L('Completa', 'Contain')}</option><option value="cover">{L('Llenar (recorta)', 'Fill (crops)')}</option><option value="stretch">{L('Estirar', 'Stretch')}</option></select></label>
+      </div>
+      <label><span class="label-row">{L('Margen', 'Margin')}<b class="mono" id="ip-mv"></b></span><input type="range" id="ip-m" min="0" max="40" value="0" /></label>
+      <label class="chk"><input type="color" id="ip-bg" value="#ffffff" /> {L('Fondo de página', 'Page background')}</label>
+      <label>{L('Calidad', 'Quality')}<select id="ip-q">
+        <option value="orig">{L('Original (sin recomprimir)', 'Original (no re-encoding)')}</option>
+        <option value="high">{L('Alta · JPG 90 %, 300 ppp', 'High · JPG 90%, 300 dpi')}</option>
+        <option value="med">{L('Media · JPG 80 %, 200 ppp', 'Medium · JPG 80%, 200 dpi')}</option>
+        <option value="low">{L('Liviana · JPG 65 %, 120 ppp', 'Light · JPG 65%, 120 dpi')}</option>
+      </select></label>
+      <label>{L('Nombre', 'Name')}<input id="ip-name" value="imagenes" /></label>
+      <button class="btn primary" type="button" id="ip-go">{L('Crear PDF', 'Create PDF')}</button>
+      <p class="hint" id="ip-out"></p>
+    </aside>
+  </div>
+</div>
+<style>
+  .chk { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+  .list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .list :global(.it) { position: relative; display: grid; gap: 6px; padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); cursor: grab; }
+  .list :global(.it.drag) { opacity: .35; } .list :global(.it.over) { border-color: var(--accent); }
+  .list :global(.it .ph) { aspect-ratio: 210 / 297; display: grid; place-items: center; background: var(--sunk); border-radius: 6px; overflow: hidden; }
+  .list :global(.it img) { max-width: 100%; max-height: 100%; box-shadow: 0 1px 3px rgb(0 0 0 / .2); }
+  .list :global(.it small) { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list :global(.it button) { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--bg); color: var(--ink); cursor: pointer; }
+</style>
+<script>
+  import { $, tr, download, toast, persist, fmtBytes } from '../lib/ui';
+  import { loadCanvas, canvasBlob, imageInput } from '../lib/img';
+  import { PAPER, mmToPt, pdfBlob } from '../lib/pdf';
+  import exifr from 'exifr';
+  type It = { id: number; file: File; url: string; w: number; h: number; orient: number };
+  let items: It[] = [], uid = 0, dragId = 0;
+  persist('img2pdf', ['#ip-size', '#ip-orient', '#ip-fit', '#ip-m', '#ip-q'].map((s) => $<HTMLInputElement>(s)));
+
+  async function add(files: File[]) {
+    $('#ip-drop').hidden = true; $('#ip-work').hidden = false;
+    for (const f of files) {
+      try {
+        const c = await loadCanvas(f, 360), full = await createImageBitmap(f).catch(() => null);
+        const orient = /jpe?g/i.test(f.type) ? ((await exifr.orientation(f).catch(() => 1)) || 1) : 1;
+        const url = URL.createObjectURL(await canvasBlob(c, 'jpeg', 80));
+        const w = full?.width ?? c.width, h = full?.height ?? c.height; full?.close();
+        items.push({ id: ++uid, file: f, url, w, h, orient });
+        if (items.length === 1) $<HTMLInputElement>('#ip-name').value = f.name.replace(/\.[^.]+$/, '');
+      } catch { toast(tr(`No se pudo leer ${f.name}`, `Couldn't read ${f.name}`)); }
+      render();
+    }
+  }
+  function render() {
+    $('#ip-list').innerHTML = items.map((it, i) => `<div class="it" draggable="true" data-id="${it.id}"><div class="ph"><img src="${it.url}" alt=""></div><small>${i + 1}. ${it.file.name}</small><button type="button" data-del="${it.id}" aria-label="${tr('Quitar', 'Remove')}">×</button></div>`).join('');
+    const total = items.reduce((s, i) => s + i.file.size, 0);
+    $('#ip-info').textContent = tr(`${items.length} imágenes · ${fmtBytes(total)}`, `${items.length} images · ${fmtBytes(total)}`);
+    $('#ip-mv').textContent = $<HTMLInputElement>('#ip-m').value + ' mm';
+    $('#ip-pageopts').hidden = $<HTMLSelectElement>('#ip-size').value === 'fit';
+    if (!items.length) { $('#ip-drop').hidden = false; $('#ip-work').hidden = true; }
+  }
+  ['#ip-size', '#ip-m'].forEach((s) => $(s).addEventListener('input', render));
+  const list = $('#ip-list');
+  list.addEventListener('click', (e) => { const d = (e.target as HTMLElement).closest<HTMLElement>('[data-del]'); if (d) { items = items.filter((i) => i.id !== +d.dataset.del!); render(); } });
+  list.addEventListener('dragstart', (e) => { const el = (e.target as HTMLElement).closest<HTMLElement>('.it'); if (!el) return; dragId = +el.dataset.id!; el.classList.add('drag'); e.dataTransfer!.setData('text/plain', 'it'); });
+  list.addEventListener('dragover', (e) => { if (!dragId) return; e.preventDefault(); e.stopPropagation(); list.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); (e.target as HTMLElement).closest('.it')?.classList.add('over'); });
+  list.addEventListener('drop', (e) => {
+    if (!dragId) return; e.preventDefault(); e.stopPropagation();
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.it');
+    if (el) { const from = items.findIndex((i) => i.id === dragId), to = items.findIndex((i) => i.id === +el.dataset.id!); const [m] = items.splice(from, 1); items.splice(to, 0, m); }
+    dragId = 0; render();
+  });
+  list.addEventListener('dragend', () => { dragId = 0; render(); });
+
+  async function jpegOrPng(it: It, maxPx: number, q: number, mode: string): Promise<{ bytes: Uint8Array; png: boolean; w: number; h: number }> {
+    const isJ = /jpe?g/i.test(it.file.type), isP = /png/i.test(it.file.type);
+    if (mode === 'orig' && ((isJ && it.orient === 1) || isP)) return { bytes: new Uint8Array(await it.file.arrayBuffer()), png: isP, w: it.w, h: it.h };
+    let c = await loadCanvas(it.file, maxPx || 0);
+    // keep transparency as PNG in "original" mode; otherwise flatten to JPEG
+    if (mode === 'orig') return { bytes: new Uint8Array(await (await canvasBlob(c, 'png')).arrayBuffer()), png: true, w: c.width, h: c.height };
+    return { bytes: new Uint8Array(await (await canvasBlob(c, 'jpeg', q)).arrayBuffer()), png: false, w: c.width, h: c.height };
+  }
+
+  $('#ip-go').addEventListener('click', async () => {
+    if (!items.length) return;
+    const btn = $<HTMLButtonElement>('#ip-go'); btn.disabled = true;
+    try {
+      const { PDFDocument, rgb } = await import('pdf-lib');
+      const doc = await PDFDocument.create();
+      const size = $<HTMLSelectElement>('#ip-size').value, orient = $<HTMLSelectElement>('#ip-orient').value, fit = $<HTMLSelectElement>('#ip-fit').value;
+      const m = mmToPt(+$<HTMLInputElement>('#ip-m').value), mode = $<HTMLSelectElement>('#ip-q').value;
+      const [q, dpi] = ({ orig: [95, 0], high: [90, 300], med: [80, 200], low: [65, 120] } as Record<string, [number, number]>)[mode];
+      const bgHex = $<HTMLInputElement>('#ip-bg').value, bg = rgb(parseInt(bgHex.slice(1, 3), 16) / 255, parseInt(bgHex.slice(3, 5), 16) / 255, parseInt(bgHex.slice(5, 7), 16) / 255);
+      for (let i = 0; i < items.length; i++) {
+        btn.textContent = tr(`Procesando ${i + 1}/${items.length}…`, `Processing ${i + 1}/${items.length}…`);
+        const it = items[i];
+        let pw: number, ph: number;
+        if (size === 'fit') { pw = it.w * .75 + 2 * m; ph = it.h * .75 + 2 * m; }
+        else { [pw, ph] = PAPER[size]; const land = orient === 'l' || (orient === 'auto' && it.w > it.h); if (land) [pw, ph] = [ph, pw]; }
+        const bw = pw - 2 * m, bh = ph - 2 * m;
+        const maxPx = dpi ? Math.round((Math.max(bw, bh) / 72) * dpi) : 0;
+        const im = await jpegOrPng(it, maxPx, q, mode);
+        const emb = im.png ? await doc.embedPng(im.bytes) : await doc.embedJpg(im.bytes);
+        const page = doc.addPage([pw, ph]);
+        if (bgHex !== '#ffffff') page.drawRectangle({ x: 0, y: 0, width: pw, height: ph, color: bg });
+        let w = bw, h = bh;
+        if (fit !== 'stretch') { const k = fit === 'cover' ? Math.max(bw / im.w, bh / im.h) : Math.min(bw / im.w, bh / im.h); w = im.w * k; h = im.h * k; }
+        page.drawImage(emb, { x: m + (bw - w) / 2, y: m + (bh - h) / 2, width: w, height: h });
+        if (fit === 'cover' && m > 0) { // mask overflow into the margins
+          for (const [x, y, ww, hh] of [[0, 0, pw, m], [0, ph - m, pw, m], [0, 0, m, ph], [pw - m, 0, m, ph]]) page.drawRectangle({ x, y, width: ww, height: hh, color: bg });
+        }
+      }
+      doc.setTitle($<HTMLInputElement>('#ip-name').value); doc.setProducer('FabriCTD'); doc.setCreator('FabriCTD · fabrictd.com');
+      const out = await doc.save({ useObjectStreams: true });
+      download(pdfBlob(out), `${$<HTMLInputElement>('#ip-name').value || 'imagenes'}.pdf`);
+      $('#ip-out').textContent = tr(`Listo: ${items.length} páginas, ${fmtBytes(out.length)}`, `Done: ${items.length} pages, ${fmtBytes(out.length)}`);
+    } catch (e: any) { toast(e?.message || tr('Algo falló', 'Something failed')); }
+    btn.disabled = false; btn.textContent = tr('Crear PDF', 'Create PDF');
+  });
+  imageInput($('#ip-drop'), $<HTMLInputElement>('#ip-file'), add);
+  $('#ip-add').addEventListener('click', () => $<HTMLInputElement>('#ip-file').click());
+  $('#ip-sort').addEventListener('click', () => { items.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true })); render(); });
+  $('#ip-clear').addEventListener('click', () => { items = []; render(); });
+</script>

@@ -1,0 +1,247 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="po-drop" tabindex="0" role="button"><strong>{L('Soltá uno o varios PDF (o imágenes)', 'Drop one or more PDFs (or images)')}</strong><span class="hint">{L('Se unen en el orden en que los agregás. Nada se sube.', 'They are merged in the order you add them. Nothing is uploaded.')}</span></div>
+  <input type="file" id="po-file" accept="application/pdf,.pdf,image/*" multiple hidden />
+  <div id="po-work" class="stack" hidden>
+    <div class="bar">
+      <span class="hint" id="po-info"></span><span class="spacer"></span>
+      <button class="btn sm" type="button" id="po-add">{L('Agregar archivos', 'Add files')}</button>
+      <button class="btn sm" type="button" id="po-blank">{L('Página en blanco', 'Blank page')}</button>
+      <button class="btn sm" type="button" id="po-all">{L('Seleccionar todo', 'Select all')}</button>
+      <button class="btn sm" type="button" id="po-rev">{L('Invertir orden', 'Reverse')}</button>
+      <button class="btn sm ghost" type="button" id="po-clear">{L('Vaciar', 'Clear')}</button>
+    </div>
+    <div class="sel" id="po-sel" hidden>
+      <b id="po-seln"></b>
+      <button class="btn sm" type="button" data-a="rl">⟲ 90°</button><button class="btn sm" type="button" data-a="rr">⟳ 90°</button>
+      <button class="btn sm" type="button" data-a="dup">{L('Duplicar', 'Duplicate')}</button>
+      <button class="btn sm" type="button" data-a="ext">{L('Extraer a PDF', 'Extract to PDF')}</button>
+      <button class="btn sm danger" type="button" data-a="del">{L('Borrar', 'Delete')}</button>
+      <button class="btn sm ghost" type="button" data-a="none">{L('Deseleccionar', 'Deselect')}</button>
+    </div>
+    <div class="pages" id="po-pages" aria-label={L('Páginas: arrastrá para reordenar', 'Pages: drag to reorder')}></div>
+    <div class="panel stack">
+      <div class="row">
+        <label style="flex:1;min-width:200px">{L('Nombre del archivo', 'File name')}<input id="po-name" value="documento" /></label>
+        <label>{L('Salida', 'Output')}<select id="po-mode">
+          <option value="one">{L('Un PDF con todo', 'One PDF with everything')}</option>
+          <option value="each">{L('Dividir: una página por archivo', 'Split: one page per file')}</option>
+          <option value="n">{L('Dividir cada N páginas', 'Split every N pages')}</option>
+          <option value="ranges">{L('Dividir por rangos', 'Split by ranges')}</option>
+          <option value="files">{L('Dividir por archivo original', 'Split by original file')}</option>
+        </select></label>
+        <label id="po-nl" hidden>N<input type="number" id="po-n" min="1" value="2" style="width:90px" /></label>
+        <label id="po-rl" hidden style="flex:1;min-width:200px">{L('Rangos (uno por archivo)', 'Ranges (one per file)')}<input id="po-r" placeholder="1-3; 4-6; 7-" /></label>
+      </div>
+      <div class="row"><span class="hint" id="po-out"></span><span class="spacer"></span><button class="btn primary" type="button" id="po-go">{L('Descargar', 'Download')}</button></div>
+    </div>
+  </div>
+</div>
+<style>
+  .bar, .sel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sel { position: sticky; top: 60px; z-index: 5; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 6px 20px rgb(0 0 0 / .15); }
+  .sel b { font-size: 13px; margin-right: 6px; }
+  .pages { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .pages :global(.pg) { position: relative; display: grid; gap: 6px; justify-items: center; padding: 10px 8px 8px; border-radius: 12px; border: 1px solid transparent; cursor: grab; user-select: none; background: var(--surface); }
+  .pages :global(.pg:hover) { border-color: var(--line-2); }
+  .pages :global(.pg.on) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
+  .pages :global(.pg.drag) { opacity: .35; }
+  .pages :global(.pg.before) { box-shadow: -4px 0 0 var(--accent); } .pages :global(.pg.after) { box-shadow: 4px 0 0 var(--accent); }
+  .pages :global(.th) { height: 150px; display: grid; place-items: center; }
+  .pages :global(.th canvas), .pages :global(.th .blank) { max-width: 112px; max-height: 150px; box-shadow: 0 1px 4px rgb(0 0 0 / .25); background: #fff; transition: transform .2s; }
+  .pages :global(.th .blank) { width: 106px; height: 150px; }
+  .pages :global(.cap) { font-size: 11.5px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; max-width: 100%; }
+  .pages :global(.cap b) { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .pages :global(.cap i) { font-style: normal; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .pages :global(.cap span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pages :global(.qa) { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .pages :global(.pg:hover .qa), .pages :global(.pg:focus-within .qa) { opacity: 1; }
+  .pages :global(.qa button) { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--bg); color: var(--ink); cursor: pointer; font-size: 13px; display: grid; place-items: center; }
+  @media (hover: none) { .pages :global(.qa) { opacity: 1; } }
+</style>
+<script>
+  import { $, $$, tr, download, toast } from '../lib/ui';
+  import { openPdf, renderPage, readFile, isPdf, pdfBlob, stem, loadLib, parseRange, PAPER } from '../lib/pdf';
+  import { zipSync } from 'fflate';
+
+  type Src = { name: string; bytes: Uint8Array | null; color: string; kind: 'pdf' | 'img' | 'blank'; img?: { bytes: Uint8Array; type: string; w: number; h: number } };
+  type Pg = { id: number; src: number; index: number; rot: number; thumb: HTMLCanvasElement | null; w: number; h: number };
+  const COLORS = ['#ff6a33', '#3b82f6', '#22c55e', '#a855f7', '#eab308', '#ec4899', '#14b8a6', '#f97316'];
+  const srcs: Src[] = []; let pages: Pg[] = []; let uid = 0; let last = -1;
+  const sel = new Set<number>();
+
+  async function addFiles(files: File[]) {
+    $('#po-drop').hidden = true; $('#po-work').hidden = false;
+    for (const f of files) {
+      const color = COLORS[srcs.length % COLORS.length];
+      try {
+        if (isPdf(f)) {
+          const bytes = await readFile(f), doc = await openPdf(bytes);
+          const si = srcs.push({ name: f.name, bytes, color, kind: 'pdf' }) - 1;
+          if (srcs.length === 1 || $<HTMLInputElement>('#po-name').value === 'documento') $<HTMLInputElement>('#po-name').value = stem(f.name);
+          const batch: Pg[] = [];
+          for (let i = 0; i < doc.numPages; i++) { const p = await doc.getPage(i + 1), v = p.getViewport({ scale: 1 }); batch.push({ id: ++uid, src: si, index: i, rot: 0, thumb: null, w: v.width, h: v.height }); }
+          pages.push(...batch); render();
+          for (const pg of batch) { pg.thumb = await renderPage(await doc.getPage(pg.index + 1), { width: 224 }); paintThumb(pg); }
+          doc.destroy();
+        } else if (f.type.startsWith('image/')) {
+          const bmp = await createImageBitmap(f); let bytes = await readFile(f), type = f.type;
+          if (!/jpe?g|png/.test(type)) { const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; c.getContext('2d')!.drawImage(bmp, 0, 0); bytes = await readFile(await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'))); type = 'image/png'; }
+          const si = srcs.push({ name: f.name, bytes: null, color, kind: 'img', img: { bytes, type, w: bmp.width, h: bmp.height } }) - 1;
+          const t = document.createElement('canvas'), s = 224 / Math.max(bmp.width, bmp.height); t.width = bmp.width * s; t.height = bmp.height * s; t.getContext('2d')!.drawImage(bmp, 0, 0, t.width, t.height);
+          pages.push({ id: ++uid, src: si, index: 0, rot: 0, thumb: t, w: bmp.width, h: bmp.height }); render();
+        } else toast(tr(`${f.name}: formato no soportado`, `${f.name}: unsupported format`));
+      } catch (e: any) {
+        toast(/password/i.test(String(e?.name) + e?.message) ? tr(`${f.name} tiene contraseña`, `${f.name} is password-protected`) : tr(`No se pudo abrir ${f.name}`, `Couldn't open ${f.name}`));
+      }
+    }
+    render();
+  }
+
+  function paintThumb(pg: Pg) {
+    const el = document.querySelector<HTMLElement>(`.pg[data-id="${pg.id}"] .th`); if (!el) return;
+    el.replaceChildren(pg.thumb ? pg.thumb : Object.assign(document.createElement('div'), { className: 'blank' }));
+    (el.firstElementChild as HTMLElement).style.transform = `rotate(${pg.rot}deg)`;
+  }
+
+  function render() {
+    const grid = $('#po-pages');
+    grid.innerHTML = pages.map((p, i) => { const s = srcs[p.src]; return `<div class="pg${sel.has(p.id) ? ' on' : ''}" draggable="true" data-id="${p.id}" tabindex="0" aria-label="${tr('Página', 'Page')} ${i + 1}">
+      <div class="qa"><button type="button" data-q="rr" title="${tr('Rotar', 'Rotate')}">⟳</button><button type="button" data-q="del" title="${tr('Borrar', 'Delete')}">×</button></div>
+      <div class="th"></div><div class="cap"><b>${i + 1}</b><i style="background:${s.color}"></i><span>${s.kind === 'blank' ? tr('En blanco', 'Blank') : s.name}${s.kind === 'pdf' ? ' · ' + (p.index + 1) : ''}</span></div></div>`; }).join('');
+    pages.forEach(paintThumb);
+    const files = new Set(pages.map((p) => p.src)).size;
+    $('#po-info').textContent = tr(`${pages.length} páginas de ${files} archivo${files === 1 ? '' : 's'}`, `${pages.length} pages from ${files} file${files === 1 ? '' : 's'}`);
+    $('#po-sel').hidden = !sel.size; $('#po-seln').textContent = tr(`${sel.size} seleccionada${sel.size === 1 ? '' : 's'}`, `${sel.size} selected`);
+    outInfo();
+    if (!pages.length) { $('#po-drop').hidden = false; $('#po-work').hidden = true; srcs.length = 0; }
+  }
+
+  // selection: click, ctrl/cmd toggles, shift extends
+  $('#po-pages').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement, el = t.closest<HTMLElement>('.pg'); if (!el) return;
+    const id = +el.dataset.id!, i = pages.findIndex((p) => p.id === id), q = t.closest<HTMLElement>('[data-q]')?.dataset.q;
+    if (q === 'rr') { pages[i].rot = (pages[i].rot + 90) % 360; paintThumb(pages[i]); return; }
+    if (q === 'del') { pages.splice(i, 1); sel.delete(id); render(); return; }
+    const m = e as MouseEvent;
+    if (m.shiftKey && last >= 0) { const [a, b] = [Math.min(last, i), Math.max(last, i)]; for (let k = a; k <= b; k++) sel.add(pages[k].id); }
+    else if (m.ctrlKey || m.metaKey || sel.size) sel.has(id) ? sel.delete(id) : sel.add(id);
+    else sel.add(id);
+    last = i; render();
+  });
+  $('#po-pages').addEventListener('keydown', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pg'); if (!el) return;
+    const i = pages.findIndex((p) => p.id === +el.dataset.id!);
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); el.click(); }
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.altKey) { e.preventDefault(); const j = i + (e.key === 'ArrowLeft' ? -1 : 1); if (j < 0 || j >= pages.length) return; [pages[i], pages[j]] = [pages[j], pages[i]]; render(); (document.querySelector(`.pg[data-id="${pages[j].id}"]`) as HTMLElement).focus(); }
+    else if (e.key === 'Delete') { pages.splice(i, 1); render(); }
+  });
+
+  // drag to reorder (moves the whole selection when dragging a selected page)
+  let dragIds: number[] = [];
+  const grid = $('#po-pages');
+  grid.addEventListener('dragstart', (e) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pg'); if (!el) return;
+    const id = +el.dataset.id!; dragIds = sel.has(id) ? pages.filter((p) => sel.has(p.id)).map((p) => p.id) : [id];
+    dragIds.forEach((d) => document.querySelector(`.pg[data-id="${d}"]`)?.classList.add('drag'));
+    e.dataTransfer!.effectAllowed = 'move'; e.dataTransfer!.setData('text/plain', 'pages');
+  });
+  const clearMarks = () => $$('.pg.before, .pg.after', grid).forEach((x) => x.classList.remove('before', 'after'));
+  grid.addEventListener('dragover', (e) => {
+    if (!dragIds.length) return; e.preventDefault(); clearMarks();
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pg'); if (!el) return;
+    const r = el.getBoundingClientRect(); el.classList.add(e.clientX < r.left + r.width / 2 ? 'before' : 'after');
+  });
+  grid.addEventListener('drop', (e) => {
+    if (!dragIds.length) return; e.preventDefault(); e.stopPropagation();
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.pg');
+    if (el && !dragIds.includes(+el.dataset.id!)) {
+      const after = el.classList.contains('after'), moving = pages.filter((p) => dragIds.includes(p.id));
+      pages = pages.filter((p) => !dragIds.includes(p.id));
+      let at = pages.findIndex((p) => p.id === +el.dataset.id!) + (after ? 1 : 0);
+      pages.splice(at, 0, ...moving);
+    }
+    dragIds = []; clearMarks(); render();
+  });
+  grid.addEventListener('dragend', () => { dragIds = []; clearMarks(); $$('.pg.drag', grid).forEach((x) => x.classList.remove('drag')); });
+
+  $('#po-sel').addEventListener('click', async (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a; if (!a) return;
+    const chosen = pages.filter((p) => sel.has(p.id));
+    if (a === 'rl' || a === 'rr') chosen.forEach((p) => { p.rot = (p.rot + (a === 'rr' ? 90 : 270)) % 360; paintThumb(p); });
+    if (a === 'del') { pages = pages.filter((p) => !sel.has(p.id)); sel.clear(); render(); }
+    if (a === 'none') { sel.clear(); render(); }
+    if (a === 'dup') { const out: Pg[] = []; for (const p of pages) { out.push(p); if (sel.has(p.id)) out.push({ ...p, id: ++uid }); } pages = out; render(); }
+    if (a === 'ext') { const b = await build(chosen); download(pdfBlob(b), `${name()}-${tr('extracto', 'extract')}.pdf`); }
+  });
+
+  const name = () => ($<HTMLInputElement>('#po-name').value.trim() || 'documento').replace(/[\\/:*?"<>|]+/g, '-');
+
+  async function build(list: Pg[]) {
+    const { PDFDocument, degrees } = await import('pdf-lib');
+    const out = await PDFDocument.create(); const cache = new Map<number, any>();
+    for (const p of list) {
+      const s = srcs[p.src];
+      if (s.kind === 'pdf') {
+        if (!cache.has(p.src)) cache.set(p.src, await loadLib(s.bytes!));
+        const [cp] = await out.copyPages(cache.get(p.src), [p.index]); out.addPage(cp);
+        if (p.rot) cp.setRotation(degrees((cp.getRotation().angle + p.rot) % 360));
+      } else if (s.kind === 'img') {
+        const im = s.img!, emb = /png/.test(im.type) ? await out.embedPng(im.bytes) : await out.embedJpg(im.bytes);
+        const pg = out.addPage([im.w * .75, im.h * .75]); pg.drawImage(emb, { x: 0, y: 0, width: im.w * .75, height: im.h * .75 });
+        if (p.rot) pg.setRotation(degrees(p.rot));
+      } else { const pg = out.addPage([p.w, p.h]); if (p.rot) pg.setRotation(degrees(p.rot)); }
+    }
+    out.setProducer('FabriCTD'); out.setCreator('FabriCTD · fabrictd.com');
+    return out.save({ useObjectStreams: true });
+  }
+
+  function groups(): Pg[][] {
+    const m = $<HTMLSelectElement>('#po-mode').value;
+    if (m === 'one') return [pages];
+    if (m === 'each') return pages.map((p) => [p]);
+    if (m === 'n') { const n = Math.max(1, +$<HTMLInputElement>('#po-n').value || 1), g: Pg[][] = []; for (let i = 0; i < pages.length; i += n) g.push(pages.slice(i, i + n)); return g; }
+    if (m === 'files') { const g = new Map<number, Pg[]>(); pages.forEach((p) => { if (!g.has(p.src)) g.set(p.src, []); g.get(p.src)!.push(p); }); return [...g.values()]; }
+    return $<HTMLInputElement>('#po-r').value.split(';').map((r) => parseRange(r, pages.length).map((i) => pages[i])).filter((g) => g.length);
+  }
+  function outInfo() {
+    const m = $<HTMLSelectElement>('#po-mode').value; $('#po-nl').hidden = m !== 'n'; $('#po-rl').hidden = m !== 'ranges';
+    const g = groups(); $('#po-out').textContent = !pages.length ? '' : g.length === 1 ? tr(`1 PDF de ${g[0].length} páginas`, `1 PDF with ${g[0].length} pages`) : tr(`${g.length} PDF en un ZIP`, `${g.length} PDFs in a ZIP`);
+  }
+  ['#po-mode', '#po-n', '#po-r'].forEach((s) => $(s).addEventListener('input', outInfo));
+
+  $('#po-go').addEventListener('click', async () => {
+    const g = groups(); if (!g.length || !g[0].length) return toast(tr('No hay páginas para exportar', 'No pages to export'));
+    const b = $<HTMLButtonElement>('#po-go'); b.disabled = true; b.textContent = tr('Armando…', 'Building…');
+    try {
+      if (g.length === 1) download(pdfBlob(await build(g[0])), `${name()}.pdf`);
+      else { const files: Record<string, Uint8Array> = {}; const w = String(g.length).length; for (let i = 0; i < g.length; i++) files[`${name()}-${String(i + 1).padStart(w, '0')}.pdf`] = await build(g[i]); download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), `${name()}.zip`); }
+    } catch (e: any) { toast(e?.message || tr('Algo falló', 'Something failed')); }
+    b.disabled = false; b.textContent = tr('Descargar', 'Download');
+  });
+
+  const input = $<HTMLInputElement>('#po-file');
+  const zone = $('#po-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.length) addFiles([...input.files]); input.value = ''; });
+  // whole-page drop target for files (not internal page drags)
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) zone.classList.remove('over'); });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); zone.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });
+  $('#po-add').addEventListener('click', () => input.click());
+  $('#po-blank').addEventListener('click', () => {
+    const ref = pages.at(-1); const [w, h] = ref ? [ref.w, ref.h] : PAPER.A4;
+    const si = srcs.push({ name: '', bytes: null, color: '#a1a1aa', kind: 'blank' }) - 1;
+    const at = sel.size ? Math.max(...pages.map((p, i) => (sel.has(p.id) ? i : -1))) + 1 : pages.length;
+    pages.splice(at, 0, { id: ++uid, src: si, index: 0, rot: 0, thumb: null, w, h }); render();
+  });
+  $('#po-all').addEventListener('click', () => { pages.forEach((p) => sel.add(p.id)); render(); });
+  $('#po-rev').addEventListener('click', () => { pages.reverse(); render(); });
+  $('#po-clear').addEventListener('click', () => { pages = []; sel.clear(); render(); });
+</script>

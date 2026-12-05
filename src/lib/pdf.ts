@@ -12,9 +12,14 @@ export async function pdfjs() {
 }
 
 /** Open a PDF for reading. Bytes are copied because pdf.js transfers (detaches) the buffer it gets. */
-export async function openPdf(bytes: Uint8Array, password?: string): Promise<PDFDocumentProxy> {
+export type PdfDoc = PDFDocumentProxy & { destroy(): Promise<void> };
+export async function openPdf(bytes: Uint8Array, password?: string): Promise<PdfDoc> {
   const p = await pdfjs();
-  return p.getDocument({ data: bytes.slice(), password, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/', isEvalSupported: false } as any).promise;
+  // pdf.js v6 keeps destroy() on the loading task; expose it on the document for cleanup.
+  const task = p.getDocument({ data: bytes.slice(), password, cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: '/pdfjs/standard_fonts/', wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/', isEvalSupported: false } as any);
+  const doc = (await task.promise) as PdfDoc;
+  doc.destroy = () => task.destroy();
+  return doc;
 }
 
 /** Render one page into a new canvas at a given CSS width (or scale), honouring an extra rotation. */

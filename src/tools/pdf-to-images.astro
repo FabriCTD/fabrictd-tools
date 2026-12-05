@@ -1,0 +1,111 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="pi-drop" tabindex="0" role="button"><strong>{L('Soltá un PDF', 'Drop a PDF')}</strong><span class="hint">{L('Cada página se convierte en una imagen, en tu navegador.', 'Each page becomes an image, in your browser.')}</span></div>
+  <input type="file" id="pi-file" accept="application/pdf,.pdf" hidden />
+  <div class="split2" id="pi-work" hidden>
+    <div class="stack">
+      <div class="row"><span class="hint" id="pi-info"></span><span class="spacer"></span><button class="btn sm" type="button" id="pi-all">{L('Todas', 'All')}</button><button class="btn sm" type="button" id="pi-none">{L('Ninguna', 'None')}</button><button class="btn sm ghost" type="button" id="pi-new">{L('Otro PDF', 'Another PDF')}</button></div>
+      <div class="grid" id="pi-grid"></div>
+    </div>
+    <aside class="panel stack">
+      <label>{L('Formato', 'Format')}<select id="pi-fmt"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select></label>
+      <label><span class="label-row">{L('Resolución', 'Resolution')}<b class="mono" id="pi-dv"></b></span><input type="range" id="pi-dpi" min="72" max="600" step="6" value="150" /></label>
+      <div class="presets"><button class="btn sm" type="button" data-dpi="96">{L('Pantalla', 'Screen')} 96</button><button class="btn sm" type="button" data-dpi="150">150</button><button class="btn sm" type="button" data-dpi="300">{L('Imprenta', 'Print')} 300</button></div>
+      <label id="pi-ql"><span class="label-row">{L('Calidad', 'Quality')}<b class="mono" id="pi-qv"></b></span><input type="range" id="pi-q" min="40" max="100" value="88" /></label>
+      <label class="chk"><input type="checkbox" id="pi-tr" /> {L('Fondo transparente (PNG/WebP)', 'Transparent background (PNG/WebP)')}</label>
+      <label>{L('Páginas', 'Pages')}<input id="pi-range" placeholder={L('Seleccionadas, o ej.: 1-3, 7', 'Selected, or e.g. 1-3, 7')} /></label>
+      <p class="hint" id="pi-est"></p>
+      <button class="btn primary" type="button" id="pi-go">{L('Descargar', 'Download')}</button>
+    </aside>
+  </div>
+</div>
+<style>
+  .chk { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .grid :global(.p) { display: grid; gap: 6px; justify-items: center; padding: 10px 8px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .grid :global(.p.on) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
+  .grid :global(.p .th) { height: 150px; display: grid; place-items: center; }
+  .grid :global(.p canvas) { max-width: 110px; max-height: 150px; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
+  .grid :global(.p span) { font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  .grid :global(.p button) { border: 0; background: none; color: var(--ink-3); cursor: pointer; font-size: 12px; text-decoration: underline; padding: 0; }
+</style>
+<script>
+  import { $, $$, tr, download, toast, persist } from '../lib/ui';
+  import { openPdf, renderPage, readFile, isPdf, stem, parseRange } from '../lib/pdf';
+  import type { PdfDoc } from '../lib/pdf';
+  import { canvasBlob } from '../lib/img';
+  import { zipSync } from 'fflate';
+    let doc: PdfDoc | null = null, name = 'documento', sizes: [number, number][] = [];
+  const sel = new Set<number>();
+  persist('pdf2img', ['#pi-fmt', '#pi-dpi', '#pi-q', '#pi-tr'].map((s) => $<HTMLInputElement>(s)));
+  const ext = () => ({ png: 'png', jpeg: 'jpg', webp: 'webp' } as Record<string, string>)[$<HTMLSelectElement>('#pi-fmt').value];
+
+  async function open(f: File) {
+    if (!isPdf(f)) return toast(tr('Eso no es un PDF', "That's not a PDF"));
+    try {
+      doc?.destroy(); doc = await openPdf(await readFile(f)); name = stem(f.name); sel.clear(); sizes = [];
+      $('#pi-drop').hidden = true; $('#pi-work').hidden = false;
+      $('#pi-grid').innerHTML = Array.from({ length: doc.numPages }, (_, i) => `<div class="p on" data-i="${i}"><div class="th"></div><span>${i + 1} <button type="button" data-one="${i}">${tr('bajar', 'save')}</button></span></div>`).join('');
+      for (let i = 0; i < doc.numPages; i++) sel.add(i);
+      upd();
+      for (let i = 0; i < doc.numPages; i++) {
+        const p = await doc.getPage(i + 1), v = p.getViewport({ scale: 1, rotation: p.rotate }); sizes[i] = [v.width, v.height];
+        $(`.p[data-i="${i}"] .th`).append(await renderPage(p, { width: 220 })); upd();
+      }
+    } catch (e: any) { toast(/password/i.test(e?.name + e?.message) ? tr('El PDF tiene contraseña', 'The PDF is password-protected') : tr('No se pudo abrir el PDF', "Couldn't open the PDF")); }
+  }
+  function targets() { const r = $<HTMLInputElement>('#pi-range').value.trim(); return r && doc ? parseRange(r, doc.numPages) : [...sel].sort((a, b) => a - b); }
+  function upd() {
+    const dpi = +$<HTMLInputElement>('#pi-dpi').value, fmt = $<HTMLSelectElement>('#pi-fmt').value;
+    $('#pi-dv').textContent = dpi + ' ppp'; $('#pi-qv').textContent = $<HTMLInputElement>('#pi-q').value; $('#pi-ql').hidden = fmt === 'png';
+    $$('.p').forEach((el) => el.classList.toggle('on', sel.has(+el.dataset.i!)));
+    if (!doc) return;
+    const t = targets(), s = sizes[t[0]];
+    $('#pi-info').textContent = tr(`${doc.numPages} páginas · ${t.length} para exportar`, `${doc.numPages} pages · ${t.length} to export`);
+    $('#pi-est').textContent = s ? tr(`Página ${t[0] + 1}: ${Math.round((s[0] / 72) * dpi)} × ${Math.round((s[1] / 72) * dpi)} px`, `Page ${t[0] + 1}: ${Math.round((s[0] / 72) * dpi)} × ${Math.round((s[1] / 72) * dpi)} px`) : '';
+  }
+  ['#pi-dpi', '#pi-q', '#pi-fmt', '#pi-range'].forEach((s) => $(s).addEventListener('input', upd));
+  $$<HTMLButtonElement>('[data-dpi]').forEach((b) => b.addEventListener('click', () => { $<HTMLInputElement>('#pi-dpi').value = b.dataset.dpi!; $('#pi-dpi').dispatchEvent(new Event('input')); }));
+
+  async function image(i: number) {
+    const dpi = +$<HTMLInputElement>('#pi-dpi').value, fmt = $<HTMLSelectElement>('#pi-fmt').value as 'png' | 'jpeg' | 'webp';
+    const transparent = $<HTMLInputElement>('#pi-tr').checked && fmt !== 'jpeg';
+    // stay under the browser canvas limit (~16k px per side / 268M px)
+    let scale = dpi / 72; const [w, h] = sizes[i] || [612, 792]; const k = Math.min(1, 16000 / (Math.max(w, h) * scale), Math.sqrt(2.5e8 / (w * h * scale * scale))); scale *= k;
+    const c = await renderPage(await doc!.getPage(i + 1), { scale, background: transparent ? 'rgba(0,0,0,0)' : 'white' });
+    const b = await canvasBlob(c, fmt, +$<HTMLInputElement>('#pi-q').value); c.width = c.height = 0; return b;
+  }
+  $('#pi-grid').addEventListener('click', async (e) => {
+    const t = e.target as HTMLElement, one = t.closest<HTMLElement>('[data-one]');
+    if (one) { e.stopPropagation(); const i = +one.dataset.one!; download(await image(i), `${name}-${i + 1}.${ext()}`); return; }
+    const p = t.closest<HTMLElement>('.p'); if (!p) return; const i = +p.dataset.i!; sel.has(i) ? sel.delete(i) : sel.add(i); $<HTMLInputElement>('#pi-range').value = ''; upd();
+  });
+  $('#pi-all').addEventListener('click', () => { if (doc) for (let i = 0; i < doc.numPages; i++) sel.add(i); upd(); });
+  $('#pi-none').addEventListener('click', () => { sel.clear(); upd(); });
+  $('#pi-go').addEventListener('click', async () => {
+    const t = targets(); if (!doc || !t.length) return toast(tr('Elegí al menos una página', 'Pick at least one page'));
+    const b = $<HTMLButtonElement>('#pi-go'); b.disabled = true;
+    try {
+      if (t.length === 1) download(await image(t[0]), `${name}-${t[0] + 1}.${ext()}`);
+      else {
+        const files: Record<string, Uint8Array> = {}, w = String(doc.numPages).length;
+        for (let k = 0; k < t.length; k++) { b.textContent = `${k + 1}/${t.length}…`; files[`${name}-${String(t[k] + 1).padStart(w, '0')}.${ext()}`] = new Uint8Array(await (await image(t[k])).arrayBuffer()); }
+        download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), `${name}-${tr('paginas', 'pages')}.zip`);
+      }
+    } catch { toast(tr('No se pudo exportar', "Couldn't export")); }
+    b.disabled = false; b.textContent = tr('Descargar', 'Download');
+  });
+  const input = $<HTMLInputElement>('#pi-file'), zone = $('#pi-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.[0]) open(input.files[0]); input.value = ''; });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files[0]) { e.preventDefault(); zone.classList.remove('over'); open(e.dataTransfer.files[0]); } });
+  $('#pi-new').addEventListener('click', () => input.click());
+</script>

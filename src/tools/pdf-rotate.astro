@@ -1,0 +1,127 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+---
+<div class="tool">
+  <div class="drop" id="pr-drop" tabindex="0" role="button"><strong>{L('Soltá un PDF', 'Drop a PDF')}</strong><span class="hint">{L('Rotá páginas o recortá márgenes, sin perder calidad: el contenido no se vuelve a comprimir.', 'Rotate pages or crop margins without quality loss: content is not re-compressed.')}</span></div>
+  <input type="file" id="pr-file" accept="application/pdf,.pdf" hidden />
+  <div class="split2" id="pr-work" hidden>
+    <div class="stack">
+      <div class="row"><span class="hint" id="pr-info"></span><span class="spacer"></span><button class="btn sm" type="button" id="pr-all">{L('Todas', 'All')}</button><button class="btn sm" type="button" id="pr-odd">{L('Impares', 'Odd')}</button><button class="btn sm" type="button" id="pr-even">{L('Pares', 'Even')}</button><button class="btn sm" type="button" id="pr-none">{L('Ninguna', 'None')}</button></div>
+      <div class="grid" id="pr-grid"></div>
+    </div>
+    <aside class="stack">
+      <div class="panel stack">
+        <span class="label">{L('Rotar las seleccionadas', 'Rotate selected')}</span>
+        <div class="row"><button class="btn" type="button" data-r="270">⟲ 90°</button><button class="btn" type="button" data-r="90">⟳ 90°</button><button class="btn" type="button" data-r="180">180°</button><button class="btn ghost" type="button" data-r="0">{L('Restablecer', 'Reset')}</button></div>
+      </div>
+      <div class="panel stack">
+        <span class="label-row"><span class="label">{L('Recortar márgenes (mm)', 'Crop margins (mm)')}</span><button class="btn sm" type="button" id="pr-auto">{L('Auto', 'Auto')}</button></span>
+        <div class="prev" id="pr-prev"><canvas id="pr-pc"></canvas><div class="box" id="pr-box"></div></div>
+        <div class="m4">
+          <label>{L('Arriba', 'Top')}<input type="number" id="pr-t" min="0" step="1" value="0" /></label>
+          <label>{L('Abajo', 'Bottom')}<input type="number" id="pr-b" min="0" step="1" value="0" /></label>
+          <label>{L('Izquierda', 'Left')}<input type="number" id="pr-l" min="0" step="1" value="0" /></label>
+          <label>{L('Derecha', 'Right')}<input type="number" id="pr-rr" min="0" step="1" value="0" /></label>
+        </div>
+        <label>{L('Aplicar recorte a', 'Apply crop to')}<select id="pr-cto"><option value="sel">{L('Páginas seleccionadas', 'Selected pages')}</option><option value="all">{L('Todas las páginas', 'All pages')}</option></select></label>
+        <p class="hint">{L('El recorte es no destructivo (CropBox): el contenido oculto sigue en el archivo.', 'Cropping is non-destructive (CropBox): hidden content stays in the file.')}</p>
+      </div>
+      <button class="btn primary" type="button" id="pr-go">{L('Descargar PDF', 'Download PDF')}</button>
+    </aside>
+  </div>
+</div>
+<style>
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .grid :global(.p) { display: grid; gap: 6px; justify-items: center; padding: 10px 8px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .grid :global(.p.on) { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
+  .grid :global(.th) { height: 140px; width: 140px; display: grid; place-items: center; }
+  .grid :global(.th canvas) { max-width: 100px; max-height: 140px; box-shadow: 0 1px 4px rgb(0 0 0 / .25); transition: transform .2s; }
+  .grid :global(.p span) { font-size: 12px; color: var(--ink-2); }
+  .prev { position: relative; width: fit-content; margin: 0 auto; line-height: 0; }
+  .prev canvas { max-width: 100%; max-height: 300px; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
+  .box { position: absolute; box-shadow: 0 0 0 9999px rgb(0 0 0 / .45); outline: 1.5px dashed var(--accent); pointer-events: none; }
+  .prev { overflow: hidden; }
+  .m4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+<script>
+  import { $, $$, tr, download, toast } from '../lib/ui';
+  import { openPdf, renderPage, readFile, isPdf, stem, pdfBlob, loadLib, mmToPt, ptToMm } from '../lib/pdf';
+  import type { PdfDoc } from '../lib/pdf';
+    let doc: PdfDoc | null = null, bytes: Uint8Array | null = null, name = 'documento', rot: number[] = [], sizes: [number, number][] = [], cur = 0;
+  const sel = new Set<number>();
+  const M = () => ['#pr-t', '#pr-b', '#pr-l', '#pr-rr'].map((s) => Math.max(0, +$<HTMLInputElement>(s).value || 0));
+
+  async function open(f: File) {
+    if (!isPdf(f)) return toast(tr('Eso no es un PDF', "That's not a PDF"));
+    try {
+      bytes = await readFile(f); doc?.destroy(); doc = await openPdf(bytes); name = stem(f.name);
+      rot = Array(doc.numPages).fill(0); sizes = []; sel.clear(); for (let i = 0; i < doc.numPages; i++) sel.add(i);
+      $('#pr-drop').hidden = true; $('#pr-work').hidden = false;
+      $('#pr-grid').innerHTML = Array.from({ length: doc.numPages }, (_, i) => `<div class="p" data-i="${i}"><div class="th"></div><span>${i + 1}</span></div>`).join('');
+      upd(); await preview(0);
+      for (let i = 0; i < doc.numPages; i++) { const p = await doc.getPage(i + 1); const v = p.getViewport({ scale: 1 }); sizes[i] = [v.width, v.height]; $(`.p[data-i="${i}"] .th`).append(await renderPage(p, { width: 200 })); }
+      upd();
+    } catch (e: any) { console.error(e); toast(/password/i.test(e?.name + e?.message) ? tr("El PDF tiene contraseña", "The PDF is password-protected") : tr("No se pudo abrir el PDF", "Couldn't open the PDF")); }
+  }
+  async function preview(i: number) {
+    if (!doc) return; cur = i;
+    const c = await renderPage(await doc.getPage(i + 1), { width: 520 }), pc = $<HTMLCanvasElement>('#pr-pc');
+    pc.width = c.width; pc.height = c.height; pc.getContext('2d')!.drawImage(c, 0, 0); box();
+  }
+  function box() {
+    if (!doc) return; const pc = $<HTMLCanvasElement>('#pr-pc'), b = $('#pr-box');
+    const [t, bo, l, r] = M().map(mmToPt), pg = sizes[cur] || [612, 792];
+    const kx = pc.clientWidth / pg[0], ky = pc.clientHeight / pg[1];
+    Object.assign(b.style, { left: l * kx + 'px', top: t * ky + 'px', width: Math.max(0, pc.clientWidth - (l + r) * kx) + 'px', height: Math.max(0, pc.clientHeight - (t + bo) * ky) + 'px' });
+  }
+  function upd() {
+    $$('.p').forEach((el) => { const i = +el.dataset.i!; el.classList.toggle('on', sel.has(i)); const c = el.querySelector('canvas'); if (c) c.style.transform = `rotate(${rot[i]}deg)`; });
+    if (doc) $('#pr-info').textContent = tr(`${doc.numPages} páginas · ${sel.size} seleccionadas`, `${doc.numPages} pages · ${sel.size} selected`);
+  }
+  $('#pr-grid').addEventListener('click', (e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('.p'); if (!p) return; const i = +p.dataset.i!; sel.has(i) ? sel.delete(i) : sel.add(i); preview(i); upd(); });
+  const pick = (f: (i: number) => boolean) => { sel.clear(); rot.forEach((_, i) => f(i) && sel.add(i)); upd(); };
+  $('#pr-all').addEventListener('click', () => pick(() => true)); $('#pr-none').addEventListener('click', () => pick(() => false));
+  $('#pr-odd').addEventListener('click', () => pick((i) => i % 2 === 0)); $('#pr-even').addEventListener('click', () => pick((i) => i % 2 === 1));
+  $$<HTMLButtonElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { const d = +b.dataset.r!; sel.forEach((i) => (rot[i] = d === 0 ? 0 : (rot[i] + d) % 360)); upd(); }));
+  ['#pr-t', '#pr-b', '#pr-l', '#pr-rr'].forEach((s) => $(s).addEventListener('input', box));
+  addEventListener('resize', box);
+
+  // Auto: find the content bounding box (non-white pixels) on the current page
+  $('#pr-auto').addEventListener('click', async () => {
+    if (!doc) return; const c = await renderPage(await doc.getPage(cur + 1), { width: 800 }), d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const k = (y * c.width + x) * 4; if (d[k] < 245 || d[k + 1] < 245 || d[k + 2] < 245) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    if (x1 < 0) return toast(tr('La página está en blanco', 'The page is blank'));
+    const pg = sizes[cur], k = pg[0] / c.width, pad = mmToPt(3);
+    const v = [y0 * k - pad, (c.height - 1 - y1) * k - pad, x0 * k - pad, (c.width - 1 - x1) * k - pad].map((p) => Math.max(0, Math.floor(ptToMm(p))));
+    ['#pr-t', '#pr-b', '#pr-l', '#pr-rr'].forEach((s, i) => ($<HTMLInputElement>(s).value = String(v[i]))); box();
+  });
+
+  $('#pr-go').addEventListener('click', async () => {
+    if (!bytes) return;
+    try {
+      const { degrees } = await import('pdf-lib');
+      const pdf = await loadLib(bytes), pages = pdf.getPages(), [t, bo, l, r] = M().map(mmToPt), all = $<HTMLSelectElement>('#pr-cto').value === 'all';
+      pages.forEach((p, i) => {
+        if (rot[i]) p.setRotation(degrees((p.getRotation().angle + rot[i]) % 360));
+        if ((t || bo || l || r) && (all || sel.has(i))) {
+          const b = p.getCropBox(); // crop is defined in unrotated page space
+          const ang = ((p.getRotation().angle - rot[i]) % 360 + 360) % 360;
+          // map visual margins (top,bottom,left,right) to unrotated box sides
+          const [T, B, Lf, R] = ang === 90 ? [r, l, t, bo] : ang === 180 ? [bo, t, r, l] : ang === 270 ? [l, r, bo, t] : [t, bo, l, r];
+          const w = b.width - Lf - R, h = b.height - T - B; if (w > 10 && h > 10) p.setCropBox(b.x + Lf, b.y + B, w, h);
+        }
+      });
+      download(pdfBlob(await pdf.save({ useObjectStreams: true })), `${name}-${tr('editado', 'edited')}.pdf`);
+    } catch (e: any) { toast(e?.message || tr('Algo falló', 'Something failed')); }
+  });
+  const input = $<HTMLInputElement>('#pr-file'), zone = $('#pr-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.[0]) open(input.files[0]); input.value = ''; });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files[0]) { e.preventDefault(); zone.classList.remove('over'); open(e.dataTransfer.files[0]); } });
+</script>

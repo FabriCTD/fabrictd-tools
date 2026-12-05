@@ -1,0 +1,93 @@
+---
+import type { Lang } from '../i18n';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const L = (a: string, b: string) => (lang === 'es' ? a : b);
+const fields: [string, string, string][] = [
+  ['title', 'Título', 'Title'], ['author', 'Autor', 'Author'], ['subject', 'Asunto', 'Subject'], ['keywords', 'Palabras clave (separadas por coma)', 'Keywords (comma separated)'],
+  ['creator', 'Aplicación de origen', 'Creator application'], ['producer', 'Productor', 'Producer'], ['lang', 'Idioma (ej.: es-AR)', 'Language (e.g. en-US)'],
+];
+---
+<div class="tool">
+  <div class="drop" id="md-drop" tabindex="0" role="button"><strong>{L('Soltá un PDF', 'Drop a PDF')}</strong><span class="hint">{L('Mirá y editá sus datos ocultos: título, autor, fechas, programa con el que se hizo.', 'View and edit its hidden data: title, author, dates, the app that made it.')}</span></div>
+  <input type="file" id="md-file" accept="application/pdf,.pdf" hidden />
+  <div class="split2" id="md-work" hidden>
+    <div class="panel stack">
+      {fields.map(([k, a, b]) => <label>{L(a, b)}<input id={'md-' + k} data-k={k} /></label>)}
+      <div class="row">
+        <label style="flex:1">{L('Creado', 'Created')}<input type="datetime-local" id="md-created" step="1" /></label>
+        <label style="flex:1">{L('Modificado', 'Modified')}<input type="datetime-local" id="md-modified" step="1" /></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="md-xmp" checked /> {L('Borrar también el bloque XMP (metadatos extendidos)', 'Also remove the XMP block (extended metadata)')}</label>
+      <div class="row"><button class="btn danger" type="button" id="md-wipe">{L('Vaciar todo', 'Clear everything')}</button><span class="spacer"></span><button class="btn primary" type="button" id="md-go">{L('Descargar PDF', 'Download PDF')}</button></div>
+    </div>
+    <aside class="stack">
+      <div class="panel"><h3 class="h">{L('Archivo', 'File')}</h3><dl class="kv" id="md-info"></dl></div>
+      <div class="panel" id="md-xmpw" hidden><h3 class="h">XMP</h3><pre class="code mono" id="md-xmpv"></pre></div>
+    </aside>
+  </div>
+</div>
+<style>
+  .chk { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+  .h { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .kv { grid-template-columns: max-content 1fr; } .kv :global(dd) { overflow-wrap: anywhere; }
+  .code { margin: 0; white-space: pre-wrap; font-size: 11.5px; max-height: 320px; overflow: auto; }
+</style>
+<script>
+  import { $, $$, tr, download, toast, fmtBytes } from '../lib/ui';
+  import { readFile, isPdf, stem, pdfBlob, loadLib, paperName } from '../lib/pdf';
+  let bytes: Uint8Array | null = null, name = 'documento';
+  const toLocal = (d?: Date) => (d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 19) : '');
+
+  async function open(f: File) {
+    if (!isPdf(f)) return toast(tr('Eso no es un PDF', "That's not a PDF"));
+    try {
+      bytes = await readFile(f); name = stem(f.name);
+      const { PDFName, PDFString, PDFHexString } = await import('pdf-lib');
+      const pdf = await loadLib(bytes);
+      const v: Record<string, string> = { title: pdf.getTitle() ?? '', author: pdf.getAuthor() ?? '', subject: pdf.getSubject() ?? '', keywords: pdf.getKeywords() ?? '', creator: pdf.getCreator() ?? '', producer: pdf.getProducer() ?? '' };
+      const langObj = pdf.catalog.get(PDFName.of('Lang')); v.lang = langObj instanceof PDFString || langObj instanceof PDFHexString ? langObj.decodeText() : '';
+      $$<HTMLInputElement>('[data-k]').forEach((i) => (i.value = v[i.dataset.k!] ?? ''));
+      $<HTMLInputElement>('#md-created').value = toLocal(pdf.getCreationDate()); $<HTMLInputElement>('#md-modified').value = toLocal(pdf.getModificationDate());
+      const head = new TextDecoder().decode(bytes.slice(0, 16)).match(/%PDF-(\d\.\d)/)?.[1] ?? '?';
+      const enc = /\/Encrypt\s/.test(new TextDecoder('latin1').decode(bytes.slice(-4096))) || pdf.isEncrypted;
+      const p0 = pdf.getPage(0), { width, height } = p0.getSize();
+      $('#md-info').innerHTML = [
+        [tr('Nombre', 'Name'), f.name], [tr('Tamaño', 'Size'), fmtBytes(f.size)], [tr('Versión', 'Version'), 'PDF ' + head], [tr('Páginas', 'Pages'), pdf.getPageCount()],
+        [tr('Página 1', 'Page 1'), paperName(width, height)], [tr('Cifrado', 'Encrypted'), enc ? tr('Sí (restricciones de permisos)', 'Yes (permission restrictions)') : 'No'],
+        [tr('Formularios', 'Forms'), pdf.catalog.get(PDFName.of('AcroForm')) ? tr('Sí', 'Yes') : 'No'],
+      ].map(([k, x]) => `<dt>${k}</dt><dd>${String(x).replace(/</g, '&lt;')}</dd>`).join('');
+      // XMP packet (plain or uncompressed streams only)
+      const txt = new TextDecoder('latin1').decode(bytes), m = txt.match(/<x:xmpmeta[\s\S]*?<\/x:xmpmeta>/);
+      $('#md-xmpw').hidden = !m; if (m) $('#md-xmpv').textContent = m[0].length > 6000 ? m[0].slice(0, 6000) + '\n…' : m[0];
+      $('#md-drop').hidden = true; $('#md-work').hidden = false;
+    } catch (e: any) { toast(e?.message || tr('No se pudo abrir el PDF', "Couldn't open the PDF")); }
+  }
+  $('#md-wipe').addEventListener('click', () => { $$<HTMLInputElement>('[data-k], #md-created, #md-modified').forEach((i) => (i.value = '')); $<HTMLInputElement>('#md-xmp').checked = true; toast(tr('Campos vaciados: descargá para aplicar', 'Fields cleared: download to apply')); });
+  $('#md-go').addEventListener('click', async () => {
+    if (!bytes) return;
+    try {
+      const { PDFName, PDFString } = await import('pdf-lib');
+      const pdf = await loadLib(bytes), g = (k: string) => $<HTMLInputElement>('#md-' + k).value.trim();
+      // Rebuild the Info dictionary from scratch so nothing stale survives
+      const info = pdf.context.obj({}); pdf.context.trailerInfo.Info = pdf.context.register(info);
+      if (g('title')) pdf.setTitle(g('title'), { showInWindowTitleBar: true });
+      if (g('author')) pdf.setAuthor(g('author'));
+      if (g('subject')) pdf.setSubject(g('subject'));
+      if (g('keywords')) pdf.setKeywords(g('keywords').split(',').map((s) => s.trim()).filter(Boolean));
+      if (g('creator')) pdf.setCreator(g('creator'));
+      if (g('producer')) pdf.setProducer(g('producer'));
+      if (g('created')) pdf.setCreationDate(new Date(g('created')));
+      if (g('modified')) pdf.setModificationDate(new Date(g('modified')));
+      if (g('lang')) pdf.catalog.set(PDFName.of('Lang'), PDFString.of(g('lang'))); else pdf.catalog.delete(PDFName.of('Lang'));
+      if ($<HTMLInputElement>('#md-xmp').checked) pdf.catalog.delete(PDFName.of('Metadata'));
+      download(pdfBlob(await pdf.save({ useObjectStreams: true, updateFieldAppearances: false })), `${name}.pdf`);
+    } catch (e: any) { toast(e?.message || tr('Algo falló', 'Something failed')); }
+  });
+  const input = $<HTMLInputElement>('#md-file'), zone = $('#md-drop');
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files?.[0]) open(input.files[0]); input.value = ''; });
+  document.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); zone.classList.add('over'); } });
+  document.addEventListener('drop', (e) => { if (e.dataTransfer?.files[0]) { e.preventDefault(); zone.classList.remove('over'); open(e.dataTransfer.files[0]); } });
+</script>
